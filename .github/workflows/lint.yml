@@ -14,7 +14,7 @@ concurrency:
 jobs:
   swiftlint:
     name: Run SwiftLint
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
       # .swiftlint.yml's parent_config is a gist URL that SwiftLint fetches itself, and a slow or
@@ -24,11 +24,10 @@ jobs:
         run: |
           curl -fsSL --retry 3 --retry-delay 2 -o .swiftlint-parent.yml \
             'https://gist.githubusercontent.com/RISCfuture/c57d132e5e0160a768df1625e20ae3b8/raw/.swiftlint.yml'
-          sed -i '' 's|parent_config:.*|parent_config: .swiftlint-parent.yml|' .swiftlint.yml
-      - name: Install SwiftLint
-        run: brew install swiftlint
+          sed -i 's|^parent_config:.*|parent_config: .swiftlint-parent.yml|' .swiftlint.yml
+      # The SwiftLint image has no curl, so the runner fetches the config and the image lints.
       - name: Run SwiftLint
-        run: swiftlint --strict
+        run: docker run --rm -v "$PWD:$PWD" -w "$PWD" ghcr.io/realm/swiftlint:0.65.1 --strict
 
   swift-format:
     name: Run swift-format
