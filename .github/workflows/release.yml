@@ -60,6 +60,8 @@ jobs:
       platforms: '["iOS"]'
       # Required upstream, with no default: the runner image is each app's own decision.
       runner: ${{ needs.route.outputs.xcode-27 }}
+      # The route hands back a JSON label array, which cache keys can't contain.
+      runner-label: xcode-27
       version: ${{ inputs.version || github.ref_name }}
       certificates-repo: RISCfuture/certificates
       verify-lane: ci_verify_release
