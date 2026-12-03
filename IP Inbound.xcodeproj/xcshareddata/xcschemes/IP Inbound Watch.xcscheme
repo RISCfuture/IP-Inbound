@@ -85,7 +85,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "010FB62D2FEBA0610056ECE0"
             BuildableName = "IP Inbound Watch.app"
-            BlueprintName = "IP Inbound Watch"
             ReferencedContainer = "container:IP Inbound.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -102,7 +101,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "010FB62D2FEBA0610056ECE0"
             BuildableName = "IP Inbound Watch.app"
-            BlueprintName = "IP Inbound Watch"
             ReferencedContainer = "container:IP Inbound.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
