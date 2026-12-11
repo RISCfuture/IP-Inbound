@@ -32,6 +32,9 @@ nonisolated final class StoreScreenshots: XCTestCase {
      {"t":90,"lat":36.766381,"lon":-115.448740,"crs":179,"spd":62}]
     """
 
+  /// How long a still showing the satellite map may take to stop moving before its capture fails.
+  private static let mapSettleLimit: Duration = .seconds(10)
+
   // MARK: - XCTestCase
 
   override func setUpWithError() throws {
@@ -132,6 +135,20 @@ nonisolated final class StoreScreenshots: XCTestCase {
     try PromoStill.capture(shot.rawValue, in: self)
   }
 
+  /// Captures a still showing the satellite map once the map has come to rest.
+  @MainActor
+  private func captureMap(_ shot: Shot) throws {
+    try PromoStill.capture(shot.rawValue, settlingWithin: Self.mapSettleLimit, in: self)
+  }
+
+  @MainActor
+  private func waitForKeyboardToClose(in app: XCUIApplication) {
+    XCTAssertTrue(
+      app.keyboards.firstMatch.waitUntilGone(),
+      "Return should put the keyboard away before the still"
+    )
+  }
+
   @MainActor
   private func makeTarget(app: XCUIApplication) throws {
     // `UITEST_LOCATION` (set by the harness) is the target's intended
@@ -142,9 +159,8 @@ nonisolated final class StoreScreenshots: XCTestCase {
       element: app.textFields["targetNameField"]
     )!
     clearAndTypeText(in: targetNameField, text: UITestHarness.seedTargetName)
-
-    Thread.sleep(forTimeInterval: 0.5)
-    try capture(.defineTarget)
+    waitForKeyboardToClose(in: app)
+    try captureMap(.defineTarget)
 
     app.buttons["defineIPButton"].tap()
 
@@ -157,8 +173,6 @@ nonisolated final class StoreScreenshots: XCTestCase {
     )
     clearAndTypeText(in: offsetBearingField, text: "\(Int(LocationHelper.IPBearingTrue))")
 
-    app.buttons["offsetBearingTrue"].tap()
-
     let offsetDistanceField = app.collectionViews.firstMatch.makeVisible(
       element: app.textFields["offsetDistanceField"]
     )!
@@ -170,8 +184,12 @@ nonisolated final class StoreScreenshots: XCTestCase {
       clearAndTypeText(in: groundSpeedField, text: "\(LocationHelper.targetGroundSpeed)")
     }
 
-    Thread.sleep(forTimeInterval: 0.5)
-    try capture(.defineIP)
+    // The map frames the route again when the IP moves or a keyboard squeezes the map, but not
+    // when the keyboard leaves, so typing a value can leave the route framed for a sliver of map.
+    // Choosing true bearing last, once the keyboard is gone, frames it at the map's full size.
+    waitForKeyboardToClose(in: app)
+    app.buttons["offsetBearingTrue"].tap()
+    try captureMap(.defineIP)
 
     app.buttons["timeOnTargetButton"].tap()
   }

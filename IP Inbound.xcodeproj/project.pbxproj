@@ -1962,7 +1962,7 @@
 			repositoryURL = "https://github.com/RISCfuture/XCUIPromoKit";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 2.0.0;
+				minimumVersion = 3.0.1;
 			};
 		};
 		011479EB2F779D5F003AEBCC /* XCRemoteSwiftPackageReference "SwiftGeographic" */ = {
