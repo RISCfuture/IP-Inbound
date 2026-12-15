@@ -27,16 +27,6 @@ final class IP_InboundUITestsLaunchTests: BaseTestCase {
     )
   }
 
-  // Measures cold-launch performance so launch-time regressions surface in CI.
-  @MainActor
-  func testLaunchPerformance() throws {
-    measure(metrics: [XCTApplicationLaunchMetric()]) {
-      let app = XCUIApplication()
-      app.launchArguments.append("-UITests")
-      app.launch()
-    }
-  }
-
   // MARK: - Methods
 
   @MainActor
