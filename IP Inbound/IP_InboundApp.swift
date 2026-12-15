@@ -16,21 +16,6 @@ struct IP_InboundApp: App {
   /// The CloudKit container that `syncedModels` sync through.
   static let cloudKitContainerIdentifier = "iCloud.codes.tim.IP-Inbound"
 
-  private static var isRunningTests: Bool {
-    // Detect unit tests (XCTestCase is loaded in the app process)
-    if NSClassFromString("XCTestCase") != nil {
-      return true
-    }
-    // Detect UI tests (test runner sets this environment variable, or
-    // the test harness passes -UITests as a launch argument)
-    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-      || ProcessInfo.processInfo.arguments.contains("-UITests")
-    {
-      return true
-    }
-    return false
-  }
-
   // MARK: - Instance Properties
 
   @UIApplicationDelegateAdaptor(AppDelegate.self)
@@ -219,7 +204,7 @@ struct IP_InboundApp: App {
   private static func makeModelConfiguration() -> ModelConfiguration {
     // Disable CloudKit entirely when running tests to avoid blocking the main
     // thread waiting for CloudKit operations that will fail in the simulator.
-    if isRunningTests {
+    if ProcessInfo.processInfo.isRunningUITests {
       return ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
     }
     return ModelConfiguration(for: Target.self)

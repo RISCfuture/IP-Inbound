@@ -644,7 +644,7 @@ platform :ios do
     FileUtils.rm_rf(derived)
 
     # watchOS UI runs dark-only, so a single set suffices — no light/dark split. The screens are
-    # captured as XCTAttachments because promokit's stills don't extend to watchOS.
+    # captured as result-bundle attachments because promokit's stills don't extend to watchOS.
     #
     # The runner routinely fails to relaunch once the tests have finished, which fails the action
     # even though every screenshot was captured. That verdict is held rather than raised, because the
@@ -691,7 +691,7 @@ platform :ios do
         raw = attachment["suggestedHumanReadableName"].to_s
         next unless raw.match?(/\.png\z/i)
 
-        # XCTest appends "_<repetition>_<UUID>.png" to the attachment name; strip back to the base.
+        # The result bundle may append "_<repetition>_<UUID>.png" to the attachment name; strip back to the base.
         base = raw.sub(/_\d+_[0-9A-Fa-f-]{36}\.png\z/, "").sub(/\.png\z/i, "")
         filename = "#{base}.png"
         FileUtils.cp(File.join(export_dir, attachment["exportedFileName"]), File.join(staging, filename))

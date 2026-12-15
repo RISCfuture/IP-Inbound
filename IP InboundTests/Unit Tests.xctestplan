@@ -9,12 +9,7 @@
     }
   ],
   "defaultOptions" : {
-    "environmentVariableEntries" : [
-      {
-        "key" : "SWIFT_TESTING_XCTEST_INTEROP_MODE",
-        "value" : "complete"
-      }
-    ]
+
   },
   "testTargets" : [
     {
