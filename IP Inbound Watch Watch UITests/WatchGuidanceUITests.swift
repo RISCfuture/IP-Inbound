@@ -1,4 +1,7 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
+import XCUITestKit
 
 /// Drives the watch app for UI tests, seeding the flown target and GPS fix through the launch
 /// environment so the guidance views render deterministically — without WatchConnectivity or live
@@ -21,28 +24,25 @@ struct WatchAppScreen {
     launch(seeding: guidanceSeed(speedKnots: 250, offsetEastNM: offsetEastNM))
   }
 
-  func assertPlaceholderVisible(_ file: StaticString = #filePath, _ line: UInt = #line) {
-    assertVisible("watchPlaceholder", file, line)
+  func assertPlaceholderVisible(sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    try await assertVisible("watchPlaceholder", sourceLocation: sourceLocation)
   }
 
-  func assertCountdownVisible(_ file: StaticString = #filePath, _ line: UInt = #line) {
-    assertVisible("watchCountdown", file, line)
+  func assertCountdownVisible(sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    try await assertVisible("watchCountdown", sourceLocation: sourceLocation)
   }
 
-  func assertCDIVisible(_ file: StaticString = #filePath, _ line: UInt = #line) {
-    assertVisible("watchCDI", file, line)
+  func assertCDIVisible(sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    try await assertVisible("watchCDI", sourceLocation: sourceLocation)
   }
 
   /// Captures the current watch screen as a named, always-kept attachment in the result bundle,
   /// where the `watch_screenshots` fastlane lane harvests it into the App Store screenshot set.
-  func screenshot(_ name: String) {
+  func screenshot(_ name: String) async {
     // The simulator's display trails the accessibility tree, furthest on the first launch after
     // it boots, when the screen can still be fading in from the boot logo.
-    Thread.sleep(forTimeInterval: 3)
-    let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-    attachment.name = name
-    attachment.lifetime = .keepAlways
-    XCTContext.runActivity(named: "Screenshot \(name)") { $0.add(attachment) }
+    try? await Task.sleep(for: .seconds(3))
+    Attachment.record(XCUIScreen.main.screenshot().pngRepresentation, named: "\(name).png")
   }
 
   private func guidanceSeed(speedKnots: Int, offsetEastNM: Double = 0) -> [String: String] {
@@ -65,40 +65,65 @@ struct WatchAppScreen {
     return self
   }
 
-  private func assertVisible(_ identifier: String, _ file: StaticString, _ line: UInt) {
+  private func assertVisible(_ identifier: String, sourceLocation: SourceLocation) async throws {
     let element = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-    // swiftlint:disable:next prefer_nimble
-    XCTAssertTrue(
-      element.waitForExistence(timeout: 10),
+    try #require(
+      await element.wait(timeout: 10),
       "Expected “\(identifier)” to be visible",
-      file: file,
-      line: line
+      sourceLocation: sourceLocation
     )
   }
 }
 
-nonisolated final class WatchGuidanceUITests: XCTestCase {
-  override func setUp() {
-    continueAfterFailure = false
+/// Terminates the app under test when a test ends, so the next test launches a fresh process
+/// rather than reusing the previous one.
+struct TerminatesApp: TestTrait, SuiteTrait, TestScoping {
+  var isRecursive: Bool { true }
+
+  @concurrent
+  func provideScope(
+    for _: Test,
+    testCase _: Test.Case?,
+    performing function: @concurrent @Sendable () async throws -> Void
+  ) async throws {
+    do {
+      try await function()
+    } catch {
+      await terminateApp()
+      throw error
+    }
+    await terminateApp()
   }
 
   @MainActor
-  func testPlaceholderShownWhenNoTargetIsFlown() {
-    WatchAppScreen()
+  private func terminateApp() {
+    XCUIApplication().terminate()
+  }
+}
+
+extension Trait where Self == TerminatesApp {
+  static var terminatesApp: Self { Self() }
+}
+
+@Suite(.terminatesApp)
+struct WatchGuidanceUITests {
+  @Test
+  func `placeholder shown when no target is flown`() async throws {
+    try await WatchAppScreen()
       .launchWithoutTarget()
       .assertPlaceholderVisible()
   }
 
-  @MainActor
-  func testCountdownShownWhileOnGround() {
-    WatchAppScreen()
+  @Test
+  func `countdown shown while on ground`() async throws {
+    try await WatchAppScreen()
       .launchOnGround()
       .assertCountdownVisible()
   }
 
-  @MainActor
-  func testCDIShownWhenAirborne() {
-    WatchAppScreen()
+  @Test
+  func `CDI shown when airborne`() async throws {
+    try await WatchAppScreen()
       .launchAirborne()
       .assertCDIVisible()
   }
