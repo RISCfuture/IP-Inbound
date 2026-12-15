@@ -1,16 +1,16 @@
 import Foundation
-import XCTest
+import Testing
+import XCUIAutomation
 import XCUIPromoKit
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
 /// Plays the App Store preview's script while `promokit record flythrough` films the simulator.
 ///
 /// The take briefs a target, then flies it: each phase of the flight is its own launch on the
 /// harness's pinned clock, made off camera. The take keeps the stretches worth showing and files
 /// each under the scene `promo/storyboard.json` frames. The take is filmed in light appearance,
 /// whichever appearance the simulator was left in. Outside `promokit record`, the test skips.
-nonisolated final class PreviewRecording: XCTestCase {
+final class PreviewRecording {
   private static let tapLanding: TimeInterval = 0.3
   private static let pageSettle: TimeInterval = 1.0
   private static let keySettle: TimeInterval = 0.12
@@ -47,44 +47,44 @@ nonisolated final class PreviewRecording: XCTestCase {
   /// onto the course.
   private static let convergenceStart: TimeInterval = 63
 
-  @MainActor private var app: XCUIApplication!
-  @MainActor private var take: PromoTake!
+  private let app = XCUIApplication()
+  private var take: PromoTake!
 
-  override func setUpWithError() throws {
-    try super.setUpWithError()
-    continueAfterFailure = false
-  }
-
-  @MainActor
-  func testRecordPreview() throws {
-    app = XCUIApplication()
+  @Test
+  func `records the preview`() async throws {
     take = try PromoTake(app: app, tapLanding: Self.tapLanding)
     XCUIDevice.shared.appearance = .light
-    launch(
+    await launch(
       now: UITestHarness.iso(offsetMinutes: -30),
       position: .fix(Self.targetFix),
       seeded: false
     )
     try take.startRolling()
 
-    take.scene("target") { defineTarget() }
-    take.scene("ip") { defineIP() }
-    take.scene("tot") { enterTimeOnTarget() }
+    await take.scene("target") { await defineTarget() }
+    await take.scene("ip") { await defineIP() }
+    await take.scene("tot") { await enterTimeOnTarget() }
 
-    relaunchOnFlyView(now: UITestHarness.iso(offsetMinutes: -15), position: .fix(Self.preIPFix))
-    take.scene("push") { take.hold(Self.phaseHold) }
+    try await relaunchOnFlyView(
+      now: UITestHarness.iso(offsetMinutes: -15),
+      position: .fix(Self.preIPFix)
+    )
+    await take.scene("push") { await take.hold(Self.phaseHold) }
 
-    relaunchOnFlyView(now: UITestHarness.iso(offsetMinutes: -7), position: .fix(Self.preIPFix))
-    take.scene("speed") { take.hold(Self.phaseHold) }
+    try await relaunchOnFlyView(
+      now: UITestHarness.iso(offsetMinutes: -7),
+      position: .fix(Self.preIPFix)
+    )
+    await take.scene("speed") { await take.hold(Self.phaseHold) }
 
-    let runInStarted = relaunchOnFlyView(
+    let runInStarted = try await relaunchOnFlyView(
       now: UITestHarness.iso(offsetSeconds: -Int(Self.runInLead)),
       position: .track(Self.runInTrack)
     )
-    wait(until: runInStarted.addingTimeInterval(Self.convergenceStart))
-    take.scene("converge") { take.keep { waitForPass() } }
-    Thread.sleep(forTimeInterval: 0.5)
-    try take.scene("pass") { try take.holdOnScreenshot(Self.phaseHold + 1) }
+    await wait(until: runInStarted.addingTimeInterval(Self.convergenceStart))
+    try await take.scene("converge") { try await take.keep { try await waitForPass() } }
+    try? await Task.sleep(for: .milliseconds(500))
+    try await take.scene("pass") { try await take.holdOnScreenshot(Self.phaseHold + 1) }
 
     try take.finish()
   }
@@ -92,88 +92,84 @@ nonisolated final class PreviewRecording: XCTestCase {
   // MARK: - Briefing
 
   /// Adds a target at the aircraft's position and names it.
-  @MainActor
-  private func defineTarget() {
-    take.tap(app.buttons["addTargetButton"], settle: Self.pageSettle)
-    typeFresh(UITestHarness.seedTargetName, into: "targetNameField")
-    take.hold(0.8)
+  private func defineTarget() async {
+    await take.tap(app.buttons["addTargetButton"], settle: Self.pageSettle)
+    await typeFresh(UITestHarness.seedTargetName, into: "targetNameField")
+    await take.hold(0.8)
   }
 
   /// Places the IP by bearing and distance from the target.
-  @MainActor
-  private func defineIP() {
-    take.tap(app.buttons["defineIPButton"], settle: Self.pageSettle)
-    typeFresh(String(Int(LocationHelper.IPBearingTrue)), into: "offsetBearingField")
-    take.tap(app.buttons["offsetBearingTrue"], settle: 0.4)
-    typeFresh(Self.ipDistance, into: "offsetDistanceField")
-    take.hold(0.6)
+  private func defineIP() async {
+    await take.tap(app.buttons["defineIPButton"], settle: Self.pageSettle)
+    await typeFresh(String(Int(LocationHelper.IPBearingTrue)), into: "offsetBearingField")
+    await take.tap(app.buttons["offsetBearingTrue"], settle: 0.4)
+    await typeFresh(Self.ipDistance, into: "offsetDistanceField")
+    await take.hold(0.6)
   }
 
   /// Keys in the time on target, in the target's local time.
-  @MainActor
-  private func enterTimeOnTarget() {
-    take.tap(app.buttons["timeOnTargetButton"], settle: Self.pageSettle)
+  private func enterTimeOnTarget() async {
+    await take.tap(app.buttons["timeOnTargetButton"], settle: Self.pageSettle)
     app.segmentedControls["timeDisplayModePicker"].buttons["Target Local"].tap()
     for digit in Self.totDigits {
-      take.tap(app.buttons["keypad-\(digit)"], settle: Self.keySettle)
+      await take.tap(app.buttons["keypad-\(digit)"], settle: Self.keySettle)
     }
-    take.hold(1.0)
+    await take.hold(1.0)
   }
 
   /// Empties and focuses a field off camera, then types `text` into it on camera a key at a time.
-  @MainActor
-  private func typeFresh(_ text: String, into identifier: String) {
-    let field = app.collectionViews.firstMatch.makeVisible(element: app.textFields[identifier])!
+  private func typeFresh(_ text: String, into identifier: String) async {
+    let field = await app.collectionViews.firstMatch.makeVisible(
+      element: app.textFields[identifier]
+    )!
     field.tap()
     field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
     field.typeText(XCUIKeyboardKey.delete.rawValue)
-    take.keep {
+    await take.keep {
       for character in text {
         field.typeText(String(character))
-        Thread.sleep(forTimeInterval: Self.keystroke)
+        try? await Task.sleep(for: .seconds(Self.keystroke))
       }
     }
   }
 
   // MARK: - Flying
 
-  @MainActor
   @discardableResult
-  private func launch(now: String, position: UITestHarness.Position, seeded: Bool = true) -> Date {
+  private func launch(now: String, position: UITestHarness.Position, seeded: Bool = true) async
+    -> Date
+  {
     app.launchArguments = []
     app.launchEnvironment = [:]
     let launched = Date.now
-    UITestHarness.launch(app, now: now, position: position, seedTarget: seeded)
+    await UITestHarness.launch(app, now: now, position: position, seedTarget: seeded)
     return launched
   }
 
   /// Relaunches on the seeded target's Fly screen, off camera, returning when the app was launched:
   /// the moment its pinned clock reads `now`.
-  @MainActor
   @discardableResult
-  private func relaunchOnFlyView(now: String, position: UITestHarness.Position) -> Date {
+  private func relaunchOnFlyView(now: String, position: UITestHarness.Position) async throws -> Date
+  {
     app.terminate()
-    let launched = launch(now: now, position: position)
-    UITestHarness.openFlyView(in: app)
-    XCTAssert(
-      app.descendants(matching: .any)["flyView"].waitForExistence(timeout: 10),
+    let launched = await launch(now: now, position: position)
+    try await UITestHarness.openFlyView(in: app)
+    try #require(
+      await app.descendants(matching: .any)["flyView"].wait(timeout: 10),
       "Fly screen should open"
     )
     return launched
   }
 
-  @MainActor
-  private func waitForPass() {
-    XCTAssert(
-      app.staticTexts["Past Target"].waitForExistence(timeout: Self.runInLead),
+  private func waitForPass() async throws {
+    try #require(
+      await app.staticTexts["Past Target"].wait(timeout: Self.runInLead),
       "The pass report should appear once the track crosses the target"
     )
   }
 
-  @MainActor
-  private func wait(until moment: Date) {
+  private func wait(until moment: Date) async {
     let remaining = moment.timeIntervalSinceNow
-    if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+    if remaining > 0 { try? await Task.sleep(for: .seconds(remaining)) }
   }
 }
-// swiftlint:enable prefer_nimble

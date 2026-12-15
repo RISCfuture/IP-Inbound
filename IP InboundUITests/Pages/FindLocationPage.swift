@@ -1,14 +1,16 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct FindLocationPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    // The identifier sits on a SwiftUI `List`, which XCUITest exposes as a collection view.
-    app.collectionViews["findLocationView"].wait(timeout: 5)
+    get async {
+      // The identifier sits on a SwiftUI `List`, which XCUITest exposes as a collection view.
+      await app.collectionViews["findLocationView"].wait(timeout: 5)
+    }
   }
 
   var searchField: XCUIElement { app.searchFields.firstMatch }
@@ -35,17 +37,17 @@ struct FindLocationPage: Page {
 
   // MARK: - Actions
 
-  func search(for query: String) {
-    XCTAssertTrue(searchField.wait(timeout: 3), "Search field should appear")
+  func search(for query: String) async throws {
+    try #require(await searchField.wait(timeout: 3), "Search field should appear")
     searchField.forceTap()
     searchField.typeText(query)
   }
 
   @discardableResult
-  func selectFirstSuggestion() -> TargetSetupPage {
+  func selectFirstSuggestion() async throws -> TargetSetupPage {
     let cell = suggestionList.firstMatch
-    XCTAssertTrue(cell.wait(timeout: 10), "Suggestion should appear")
-    waitForSuggestionsToSettle()
+    try #require(await cell.wait(timeout: 10), "Suggestion should appear")
+    await waitForSuggestionsToSettle()
     cell.forceTap()
     return TargetSetupPage(app: app)
   }
@@ -53,11 +55,11 @@ struct FindLocationPage: Page {
   /// Waits for live MapKit search to stop revising the suggestions. The completer rewrites the
   /// list as each keystroke's results arrive, and a tap that lands mid-rewrite selects a row that
   /// is replaced before its location is looked up.
-  private func waitForSuggestionsToSettle(timeout: TimeInterval = 5) {
+  private func waitForSuggestionsToSettle(timeout: TimeInterval = 5) async {
     let deadline = Date().addingTimeInterval(timeout)
     var listed = suggestionsShown
     while Date() < deadline {
-      Thread.sleep(forTimeInterval: 0.5)
+      try? await Task.sleep(for: .milliseconds(500))
       let current = suggestionsShown
       if current == listed { return }
       listed = current
@@ -65,16 +67,14 @@ struct FindLocationPage: Page {
   }
 
   @discardableResult
-  func selectSuggestion(containing text: String) -> TargetSetupPage {
+  func selectSuggestion(containing text: String) async throws -> TargetSetupPage {
     let predicate = NSPredicate(format: "label CONTAINS[c] %@", text)
     let match = suggestionList.containing(predicate).firstMatch
-    XCTAssertTrue(
-      match.wait(timeout: 10),
+    try #require(
+      await match.wait(timeout: 10),
       "Suggestion containing '\(text)' should appear"
     )
     match.forceTap()
     return TargetSetupPage(app: app)
   }
 }
-
-// swiftlint:enable prefer_nimble

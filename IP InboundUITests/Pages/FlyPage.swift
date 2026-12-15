@@ -1,17 +1,19 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct FlyPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    // Displayed if the flyView container, the CDI, or the countdown exists. Each surfaces as a
-    // different element type, and the map-bearing iPad layout adds more, so match across any type.
-    anyElement(identifier: "flyView").wait(timeout: 5)
-      || cdi.wait(timeout: 2)
-      || countdown.wait(timeout: 2)
+    get async {
+      // Displayed if the flyView container, the CDI, or the countdown exists. Each surfaces as a
+      // different element type, and the map-bearing iPad layout adds more, so match across any type.
+      if await anyElement(identifier: "flyView").wait(timeout: 5) { return true }
+      if await cdi.wait(timeout: 2) { return true }
+      return await countdown.wait(timeout: 2)
+    }
   }
 
   var cdi: XCUIElement { anyElement(identifier: "cdi") }
@@ -44,20 +46,20 @@ struct FlyPage: Page {
 
   // MARK: - Methods
 
-  func tapSpeedToCycleUnits() {
+  func tapSpeedToCycleUnits() async throws {
     let speed = flySpeedDisplay
-    if speed.wait(timeout: 3) {
+    if await speed.wait(timeout: 3) {
       speed.forceTap()
     } else {
       // Fallback: tap distance display which also cycles units
       let distance = flyDistanceDisplay
-      XCTAssertTrue(distance.wait(timeout: 3), "Distance display should exist")
+      try #require(await distance.wait(timeout: 3), "Distance display should exist")
       distance.forceTap()
     }
   }
 
-  func tapTOTToToggleTimeMode() {
-    XCTAssertTrue(flyTOTDisplay.wait(timeout: 3), "TOT display should exist")
+  func tapTOTToToggleTimeMode() async throws {
+    try #require(await flyTOTDisplay.wait(timeout: 3), "TOT display should exist")
     flyTOTDisplay.forceTap()
   }
 
@@ -74,18 +76,16 @@ struct FlyPage: Page {
       .firstMatch
   }
 
-  func hasTargetName(_ name: String) -> Bool {
-    anyElement(label: name).wait(timeout: 5)
+  func hasTargetName(_ name: String) async -> Bool {
+    await anyElement(label: name).wait(timeout: 5)
   }
 
-  func hasText(_ text: String) -> Bool {
-    anyElement(label: text).wait(timeout: 5)
+  func hasText(_ text: String) async -> Bool {
+    await anyElement(label: text).wait(timeout: 5)
   }
 
-  func hasTextContaining(_ text: String) -> Bool {
+  func hasTextContaining(_ text: String) async -> Bool {
     let predicate = NSPredicate(format: "label CONTAINS[c] %@", text)
-    return app.staticTexts.element(matching: predicate).wait(timeout: 5)
+    return await app.staticTexts.element(matching: predicate).wait(timeout: 5)
   }
 }
-
-// swiftlint:enable prefer_nimble

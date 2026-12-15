@@ -1,11 +1,13 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
 struct TutorialPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    app.staticTexts["How to Use IP Inbound"].wait(timeout: 5)
+    get async { await app.staticTexts["How to Use IP Inbound"].wait(timeout: 5) }
   }
 
   var tutorialTitle: XCUIElement { app.staticTexts["How to Use IP Inbound"] }
@@ -36,16 +38,16 @@ struct TutorialPage: Page {
     return TargetListPage(app: app)
   }
 
-  func hasSectionTitle(_ title: String) -> Bool {
+  func hasSectionTitle(_ title: String) async -> Bool {
     let text = app.staticTexts[title]
     // Wait briefly for initial render (LazyVStack may need a moment)
-    if text.wait(timeout: 2) { return true }
+    if await text.wait(timeout: 2) { return true }
     // Scroll until we find it or exhaust attempts. After each swipe, give the
     // newly laid-out content a short auto-waiting probe rather than a fixed
     // settle: `wait(timeout:)` returns as soon as the title renders.
     for _ in 0..<10 {
       app.swipeUp()
-      if text.wait(timeout: 0.5) { return true }
+      if await text.wait(timeout: 0.5) { return true }
     }
     return false
   }

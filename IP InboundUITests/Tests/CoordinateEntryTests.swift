@@ -1,197 +1,198 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
-
-final class CoordinateEntryTests: BaseTestCase {
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class CoordinateEntryTests: UITestCase {
 
   // MARK: - Test 7
 
-  @MainActor
-  func testCoordinateEntry_DecimalDegrees() async throws {
-    await launchApp()
+  @Test
+  func `Coordinate entry decimal degrees`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "DD Test")
+    let setup = try await list.createTarget(named: "DD Test")
 
-    let coordPage = setup.tapSetCoordinates()
-    coordPage.selectFormat("DD")
-    await coordPage.enterLatLon(
+    let coordPage = try await setup.tapSetCoordinates()
+    try await coordPage.selectFormat("DD")
+    try await coordPage.enterLatLon(
       lat: (direction: "N", digits: "37.12345"),
       lon: (direction: "W", digits: "121.67890")
     )
-    let returned = coordPage.tapAccept()
-    XCTAssertTrue(returned.isDisplayed)
+    let returned = try await coordPage.tapAccept()
+    try #require(await returned.isDisplayed)
 
-    let label = returned.coordinatesLabel()
-    XCTAssertTrue(label.contains("N 37.12345°"), "Latitude should be N 37.12345° but was: \(label)")
-    XCTAssertTrue(
+    let label = try await returned.coordinatesLabel()
+    try #require(label.contains("N 37.12345°"), "Latitude should be N 37.12345° but was: \(label)")
+    try #require(
       label.contains("W 121.67890°"),
       "Longitude should be W 121.67890° but was: \(label)"
     )
 
-    navigateToListAndDelete("DD Test")
+    await navigateToListAndDelete("DD Test")
   }
 
   // MARK: - Test 8
 
-  @MainActor
-  func testCoordinateEntry_DegreesMinutesSeconds() async throws {
-    await launchApp()
+  @Test
+  func `Coordinate entry degrees minutes seconds`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "DMS Test")
+    let setup = try await list.createTarget(named: "DMS Test")
 
-    let coordPage = setup.tapSetCoordinates()
-    coordPage.selectFormat("DMS")
-    await coordPage.enterLatLon(
+    let coordPage = try await setup.tapSetCoordinates()
+    try await coordPage.selectFormat("DMS")
+    try await coordPage.enterLatLon(
       lat: (direction: "N", digits: "37 12 34"),
       lon: (direction: "W", digits: "121 23 45")
     )
-    let returned = coordPage.tapAccept()
-    XCTAssertTrue(returned.isDisplayed)
+    let returned = try await coordPage.tapAccept()
+    try #require(await returned.isDisplayed)
 
-    let label = returned.coordinatesLabel()
-    XCTAssertTrue(
+    let label = try await returned.coordinatesLabel()
+    try #require(
       label.contains("N 37° 12′ 34″"),
       "Latitude should be N 37° 12′ 34″ but was: \(label)"
     )
-    XCTAssertTrue(
+    try #require(
       label.contains("W 121° 23′ 45″"),
       "Longitude should be W 121° 23′ 45″ but was: \(label)"
     )
 
-    navigateToListAndDelete("DMS Test")
+    await navigateToListAndDelete("DMS Test")
   }
 
   // MARK: - Test 9
 
-  @MainActor
-  func testCoordinateEntry_DegreesDecimalMinutes() async throws {
-    await launchApp()
+  @Test
+  func `Coordinate entry degrees decimal minutes`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "DDM Test")
+    let setup = try await list.createTarget(named: "DDM Test")
 
-    let coordPage = setup.tapSetCoordinates()
-    coordPage.selectFormat("DDM")
-    await coordPage.enterLatLon(
+    let coordPage = try await setup.tapSetCoordinates()
+    try await coordPage.selectFormat("DDM")
+    try await coordPage.enterLatLon(
       lat: (direction: "N", digits: "37 12.345"),
       lon: (direction: "W", digits: "121 23.456")
     )
-    let returned = coordPage.tapAccept()
-    XCTAssertTrue(returned.isDisplayed)
+    let returned = try await coordPage.tapAccept()
+    try #require(await returned.isDisplayed)
 
-    let label = returned.coordinatesLabel()
-    XCTAssertTrue(
+    let label = try await returned.coordinatesLabel()
+    try #require(
       label.contains("N 37° 12.345′"),
       "Latitude should be N 37° 12.345′ but was: \(label)"
     )
-    XCTAssertTrue(
+    try #require(
       label.contains("W 121° 23.456′"),
       "Longitude should be W 121° 23.456′ but was: \(label)"
     )
 
-    navigateToListAndDelete("DDM Test")
+    await navigateToListAndDelete("DDM Test")
   }
 
   // MARK: - Test 10
 
-  @MainActor
-  func testCoordinateEntry_UTM() async throws {
-    await launchApp()
+  @Test
+  func `Coordinate entry UTM`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "UTM Test")
+    let setup = try await list.createTarget(named: "UTM Test")
 
-    let coordPage = setup.tapSetCoordinates()
-    coordPage.selectFormat("UTM")
-    coordPage.enterGridCoordinate("10S 551000 418900")
-    let returned = coordPage.tapAccept()
-    XCTAssertTrue(returned.isDisplayed)
+    let coordPage = try await setup.tapSetCoordinates()
+    try await coordPage.selectFormat("UTM")
+    try await coordPage.enterGridCoordinate("10S 551000 418900")
+    let returned = try await coordPage.tapAccept()
+    try #require(await returned.isDisplayed)
 
-    let label = returned.coordinatesLabel()
-    XCTAssertTrue(label.contains("10S"), "UTM label should contain '10S' but was: \(label)")
+    let label = try await returned.coordinatesLabel()
+    try #require(label.contains("10S"), "UTM label should contain '10S' but was: \(label)")
 
-    navigateToListAndDelete("UTM Test")
+    await navigateToListAndDelete("UTM Test")
   }
 
   // MARK: - Test 11
 
-  @MainActor
-  func testCoordinateEntry_MGRS() async throws {
-    await launchApp()
+  @Test
+  func `Coordinate entry MGRS`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "MGRS Test")
+    let setup = try await list.createTarget(named: "MGRS Test")
 
-    let coordPage = setup.tapSetCoordinates()
-    coordPage.selectFormat("MGRS")
-    coordPage.enterGridCoordinate("12U UA 84323 40791")
-    let returned = coordPage.tapAccept()
-    XCTAssertTrue(returned.isDisplayed)
+    let coordPage = try await setup.tapSetCoordinates()
+    try await coordPage.selectFormat("MGRS")
+    try await coordPage.enterGridCoordinate("12U UA 84323 40791")
+    let returned = try await coordPage.tapAccept()
+    try #require(await returned.isDisplayed)
 
-    let label = returned.coordinatesLabel()
-    XCTAssertTrue(label.contains("12U"), "MGRS label should contain '12U' but was: \(label)")
-    XCTAssertFalse(
-      label.contains("10S"),
+    let label = try await returned.coordinatesLabel()
+    try #require(label.contains("12U"), "MGRS label should contain '12U' but was: \(label)")
+    try #require(
+      !label.contains("10S"),
       "MGRS should not show initial location 10S, was: \(label)"
     )
 
-    navigateToListAndDelete("MGRS Test")
+    await navigateToListAndDelete("MGRS Test")
   }
 
   // MARK: - Test 12
 
-  @MainActor
-  func testCoordinateEntry_SouthEastHemisphere() async throws {
-    await launchApp()
+  @Test
+  func `Coordinate entry south east hemisphere`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "SE Test")
+    let setup = try await list.createTarget(named: "SE Test")
 
-    let coordPage = setup.tapSetCoordinates()
-    coordPage.selectFormat("DD")
-    await coordPage.enterLatLon(
+    let coordPage = try await setup.tapSetCoordinates()
+    try await coordPage.selectFormat("DD")
+    try await coordPage.enterLatLon(
       lat: (direction: "S", digits: "33.86880"),
       lon: (direction: "E", digits: "151.20930")
     )
-    let returned = coordPage.tapAccept()
-    XCTAssertTrue(returned.isDisplayed)
+    let returned = try await coordPage.tapAccept()
+    try #require(await returned.isDisplayed)
 
-    let label = returned.coordinatesLabel()
-    XCTAssertTrue(label.contains("S 33.86880°"), "Latitude should be S 33.86880° but was: \(label)")
-    XCTAssertTrue(
+    let label = try await returned.coordinatesLabel()
+    try #require(label.contains("S 33.86880°"), "Latitude should be S 33.86880° but was: \(label)")
+    try #require(
       label.contains("E 151.20930°"),
       "Longitude should be E 151.20930° but was: \(label)"
     )
 
-    navigateToListAndDelete("SE Test")
+    await navigateToListAndDelete("SE Test")
   }
 
   // MARK: - Test 13
 
-  @MainActor
-  func testCoordinateDisplay_TapCyclesFormat() async throws {
-    await launchApp()
+  @Test
+  func `Coordinate display tap cycles format`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "Cycle Test")
+    let setup = try await list.createTarget(named: "Cycle Test")
 
     // Enter DD coordinates
-    let coordPage = setup.tapSetCoordinates()
-    coordPage.selectFormat("DD")
-    await coordPage.enterLatLon(
+    let coordPage = try await setup.tapSetCoordinates()
+    try await coordPage.selectFormat("DD")
+    try await coordPage.enterLatLon(
       lat: (direction: "N", digits: "37.12345"),
       lon: (direction: "W", digits: "121.67890")
     )
-    let returned = coordPage.tapAccept()
-    XCTAssertTrue(returned.isDisplayed)
+    let returned = try await coordPage.tapAccept()
+    try #require(await returned.isDisplayed)
 
     // Starting format is decimal degrees, which uses the degree symbol.
     let degreeSymbol = "°"
-    let label1 = returned.coordinatesLabel()
-    XCTAssertTrue(
+    let label1 = try await returned.coordinatesLabel()
+    try #require(
       label1.contains(degreeSymbol),
       "Initial label should be decimal degrees but was: '\(label1)'"
     )
@@ -199,24 +200,24 @@ final class CoordinateEntryTests: BaseTestCase {
     // First tap cycles DD → UTM. Wait for the label to actually change rather
     // than sleeping a fixed interval, then verify it advanced to a grid format
     // (zone-based, no degree symbol).
-    returned.tapCoordinatesToCycleFormat()
-    let label2 = waitForCoordinatesLabelToChange(from: label1, on: returned)
-    XCTAssertNotEqual(label1, label2, "First tap should advance the coordinate format")
-    XCTAssertFalse(
-      label2.contains(degreeSymbol),
+    try await returned.tapCoordinatesToCycleFormat()
+    let label2 = try await waitForCoordinatesLabelToChange(from: label1, on: returned)
+    try #require(label1 != label2, "First tap should advance the coordinate format")
+    try #require(
+      !label2.contains(degreeSymbol),
       "After cycling to UTM the label should be a grid format but was: '\(label2)'"
     )
 
     // Second tap cycles UTM → MGRS, another distinct grid format.
-    returned.tapCoordinatesToCycleFormat()
-    let label3 = waitForCoordinatesLabelToChange(from: label2, on: returned)
-    XCTAssertNotEqual(label2, label3, "Second tap should advance the coordinate format")
-    XCTAssertFalse(
-      label3.contains(degreeSymbol),
+    try await returned.tapCoordinatesToCycleFormat()
+    let label3 = try await waitForCoordinatesLabelToChange(from: label2, on: returned)
+    try #require(label2 != label3, "Second tap should advance the coordinate format")
+    try #require(
+      !label3.contains(degreeSymbol),
       "After cycling to MGRS the label should be a grid format but was: '\(label3)'"
     )
 
-    navigateToListAndDelete("Cycle Test")
+    await navigateToListAndDelete("Cycle Test")
   }
 
   // MARK: - Helper
@@ -224,25 +225,21 @@ final class CoordinateEntryTests: BaseTestCase {
   // Waits until the displayed coordinates label differs from `previous`
   // (e.g. after a format-cycle tap) and returns the new value. Returns the
   // last observed value if it never changes within the timeout.
-  @MainActor
   private func waitForCoordinatesLabelToChange(
     from previous: String,
     on page: TargetSetupPage,
     timeout: TimeInterval = 5
-  ) -> String {
+  ) async throws -> String {
     let coords = app.buttons["targetCoordinates"]
-    _ = coords.waitFor(NSPredicate(format: "label != %@", previous), timeout: timeout)
-    return page.coordinatesLabel()
+    _ = await coords.waitFor(NSPredicate(format: "label != %@", previous), timeout: timeout)
+    return try await page.coordinatesLabel()
   }
 
-  @MainActor
-  private func navigateToListAndDelete(_ name: String) {
+  private func navigateToListAndDelete(_ name: String) async {
     let setup = TargetSetupPage(app: app)
     if !isListBesideDetail {
       _ = setup.navigateBackToList()
     }
-    TargetListPage(app: app).deleteTarget(named: name)
+    await TargetListPage(app: app).deleteTarget(named: name)
   }
 }
-
-// swiftlint:enable prefer_nimble

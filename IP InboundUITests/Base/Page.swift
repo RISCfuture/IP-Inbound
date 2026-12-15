@@ -1,27 +1,27 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 protocol Page {
   var app: XCUIApplication { get }
-  var isDisplayed: Bool { get }
+  var isDisplayed: Bool { get async }
 }
 
 extension Page {
   @discardableResult
-  func scrollToVisible(_ element: XCUIElement) -> XCUIElement? {
+  func scrollToVisible(_ element: XCUIElement) async -> XCUIElement? {
     // If element already exists and is hittable, no scrolling needed
     if element.exists && element.isHittable { return element }
     // Wait briefly for element to appear (covers layout/animation delays)
-    if element.wait(timeout: 5) && element.isHittable { return element }
+    if await element.wait(timeout: 5) && element.isHittable { return element }
     // Scroll the detail collection view to find the element
     // On iPad, multiple collection views may exist (sidebar + detail);
     // iterate to find the one that can make the element visible.
     for i in 0..<app.collectionViews.count {
       let cv = app.collectionViews.element(boundBy: i)
       guard cv.exists else { continue }
-      if let result = cv.makeVisible(element: element), result.exists {
+      if let result = await cv.makeVisible(element: element), result.exists {
         ensureHittable(result)
         return result
       }
@@ -62,9 +62,9 @@ extension Page {
             break
           }
         }
-        (scrollToVisible(target) ?? target).forceTap()
+        (await scrollToVisible(target) ?? target).forceTap()
       },
-      until: { expected.wait(timeout: 5) }
+      until: { await expected.wait(timeout: 5) }
     )
   }
 
@@ -91,12 +91,12 @@ extension Page {
     }
   }
 
-  func enterOnKeypad(_ input: String) {
+  func enterOnKeypad(_ input: String) async throws {
     for char in input {
       guard char.isNumber || char.isLetter else { continue }
       let button = app.buttons["keypad-\(char)"]
-      XCTAssertTrue(button.wait(timeout: 8), "Keypad button '\(char)' should exist")
-      if !button.waitUntilHittable(timeout: 8) {
+      try #require(await button.wait(timeout: 8), "Keypad button '\(char)' should exist")
+      if !(await button.waitUntilHittable(timeout: 8)) {
         ensureHittable(button)
       }
       button.forceTap()
@@ -104,28 +104,31 @@ extension Page {
       // the next interaction. Without it, tapping the following field can land
       // while the keypad is still animating, leaving the app non-idle and hanging
       // XCUITest's implicit idle wait (observed as a 7-minute timeout on iPad).
-      Thread.sleep(forTimeInterval: 0.15)
+      try? await Task.sleep(for: .milliseconds(150))
     }
   }
 
-  func tapDirection(_ direction: String) async {
+  func tapDirection(_ direction: String) async throws {
     let button = app.buttons["keypad-\(direction)"]
-    XCTAssertTrue(button.wait(timeout: 3), "\(direction) button should exist")
-    if !button.waitUntilHittable() {
+    try #require(await button.wait(timeout: 3), "\(direction) button should exist")
+    if !(await button.waitUntilHittable()) {
       ensureHittable(button)
     }
     // Tapping a direction swaps the keypad to numeric, so the key becomes
     // non-hittable. A single forceTap is intermittently dropped on iPad,
     // leaving the keypad on the direction page; retry the tap until it switches.
     let switched = await button.tap(until: {
-      !button.isHittable
-        || button.waitFor(NSPredicate(format: "isHittable == false"), timeout: ScaledTimeouts.short)
+      if !button.isHittable { return true }
+      return await button.waitFor(
+        NSPredicate(format: "isHittable == false"),
+        timeout: ScaledTimeouts.short
+      )
     })
-    XCTAssertTrue(switched, "\(direction) button should disappear after tap")
+    try #require(switched, "\(direction) button should disappear after tap")
     // Wait for numeric keypad to be ready
     let numericButton = app.buttons["keypad-1"]
-    XCTAssertTrue(numericButton.wait(timeout: 2), "Numeric keypad should appear")
-    numericButton.waitUntilHittable()
+    try #require(await numericButton.wait(timeout: 2), "Numeric keypad should appear")
+    await numericButton.waitUntilHittable()
   }
 
   /// Taps the navigation back button, addressed by identity rather than by index: on iPad the
@@ -136,20 +139,11 @@ extension Page {
     backButton.forceTap()
   }
 
-  func captureScreenshot(name: String, test: XCTestCase) {
-    let screenshot = XCTAttachment(screenshot: app.screenshot())
-    screenshot.name = name
-    screenshot.lifetime = .keepAlways
-    test.add(screenshot)
-  }
-}
-
-// swiftlint:enable prefer_nimble
-
-extension XCUIElement {
-  /// Returns whether the element is gone, waiting up to `timeout` only if it is still present.
-  @MainActor
-  func waitForAbsence(timeout: TimeInterval) -> Bool {
-    !exists || waitForNonExistence(timeout: timeout)
+  func captureScreenshot(name: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    Attachment.record(
+      app.screenshot().pngRepresentation,
+      named: "\(name).png",
+      sourceLocation: sourceLocation
+    )
   }
 }

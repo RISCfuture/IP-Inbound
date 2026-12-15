@@ -1,7 +1,7 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct IPSetupPage: Page {
   private static let keyboardDoneButton = "MeasurementKit.NumericField.done"
@@ -9,7 +9,9 @@ struct IPSetupPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    app.buttons["timeOnTargetButton"].wait(timeout: 5)
+    get async {
+      await app.buttons["timeOnTargetButton"].wait(timeout: 5)
+    }
   }
 
   // MARK: - Elements
@@ -31,10 +33,10 @@ struct IPSetupPage: Page {
 
   // MARK: - Inbound label
 
-  func inboundLabel() -> String? {
+  func inboundLabel() async -> String? {
     let predicate = NSPredicate(format: "label BEGINSWITH 'Inbound:'")
     let match = app.staticTexts.element(matching: predicate)
-    if match.wait(timeout: 3) {
+    if await match.wait(timeout: 3) {
       return match.label
     }
     return nil
@@ -42,22 +44,22 @@ struct IPSetupPage: Page {
 
   // MARK: - Actions
 
-  func enterBearing(_ value: String) {
-    let field = scrollToVisible(offsetBearingField) ?? offsetBearingField
-    XCTAssertTrue(field.wait(timeout: 5), "Bearing field should appear")
-    enterNumber(value, into: field)
+  func enterBearing(_ value: String) async throws {
+    let field = await scrollToVisible(offsetBearingField) ?? offsetBearingField
+    try #require(await field.wait(timeout: 5), "Bearing field should appear")
+    try await enterNumber(value, into: field)
   }
 
-  func selectBearingReference(_ reference: String) {
-    let picker = scrollToVisible(bearingReferencePicker) ?? bearingReferencePicker
-    XCTAssertTrue(picker.wait(timeout: 3), "Bearing reference picker should appear")
+  func selectBearingReference(_ reference: String) async throws {
+    let picker = await scrollToVisible(bearingReferencePicker) ?? bearingReferencePicker
+    try #require(await picker.wait(timeout: 3), "Bearing reference picker should appear")
     picker.buttons[reference].forceTap()
   }
 
-  func enterOffsetDistance(_ value: String) {
-    let field = scrollToVisible(offsetDistanceField) ?? offsetDistanceField
-    XCTAssertTrue(field.wait(timeout: 3), "Offset distance field should appear")
-    enterNumber(value, into: field, roundsToWholeNumber: true)
+  func enterOffsetDistance(_ value: String) async throws {
+    let field = await scrollToVisible(offsetDistanceField) ?? offsetDistanceField
+    try #require(await field.wait(timeout: 3), "Offset distance field should appear")
+    try await enterNumber(value, into: field, roundsToWholeNumber: true)
   }
 
   /// Commit a pending offset-distance edit by moving focus to another field.
@@ -65,69 +67,70 @@ struct IPSetupPage: Page {
   /// without scrolling, so the keyboard can't be dismissed by tapping a blank
   /// area or swiping — only a focus change ends editing and writes the
   /// `TextField(value:format:)` binding.
-  func commitOffsetDistance() {
-    let target = scrollToVisible(offsetBearingField) ?? offsetBearingField
-    offsetDistanceField.commitByMovingFocus(to: target)
+  func commitOffsetDistance() async {
+    let target = await scrollToVisible(offsetBearingField) ?? offsetBearingField
+    await offsetDistanceField.commitByMovingFocus(to: target)
   }
 
-  func enterOffsetTime(_ value: String) {
-    let field = scrollToVisible(offsetTimeField) ?? offsetTimeField
-    XCTAssertTrue(field.wait(timeout: 3), "Offset time field should appear")
-    enterNumber(value, into: field, roundsToWholeNumber: true)
+  func enterOffsetTime(_ value: String) async throws {
+    let field = await scrollToVisible(offsetTimeField) ?? offsetTimeField
+    try #require(await field.wait(timeout: 3), "Offset time field should appear")
+    try await enterNumber(value, into: field, roundsToWholeNumber: true)
   }
 
-  func selectOffsetType(_ type: String) {
-    let picker = scrollToVisible(offsetTypePicker) ?? offsetTypePicker
-    XCTAssertTrue(picker.wait(timeout: 3), "Offset type picker should appear")
+  func selectOffsetType(_ type: String) async throws {
+    let picker = await scrollToVisible(offsetTypePicker) ?? offsetTypePicker
+    try #require(await picker.wait(timeout: 3), "Offset type picker should appear")
     picker.buttons[type].forceTap()
   }
 
-  func enterGroundSpeed(_ value: String) {
-    let field = scrollToVisible(groundSpeedField) ?? groundSpeedField
-    XCTAssertTrue(field.wait(timeout: 3), "Ground speed field should appear")
-    enterNumber(value, into: field)
+  func enterGroundSpeed(_ value: String) async throws {
+    let field = await scrollToVisible(groundSpeedField) ?? groundSpeedField
+    try #require(await field.wait(timeout: 3), "Ground speed field should appear")
+    try await enterNumber(value, into: field)
   }
 
   private func enterNumber(
     _ value: String,
     into field: XCUIElement,
     roundsToWholeNumber: Bool = false
-  ) {
-    field.clearAndType(
+  ) async throws {
+    await field.clearAndType(
       value,
       app: app,
       replacingSelection: true,
       doneButtonIdentifier: Self.keyboardDoneButton
     )
-    finishEditing(field)
+    try await finishEditing(field)
 
     let expected = Double(value).map { roundsToWholeNumber ? $0.rounded() : $0 }
-    XCTAssertNotNil(expected, "Numeric entry should contain a number")
-    XCTAssertEqual(
-      Double((field.value as? String) ?? ""),
-      expected,
+    try #require(expected != nil, "Numeric entry should contain a number")
+    try #require(
+      (Double((field.value as? String) ?? "")) == expected,
       "Numeric field should retain the entered value"
     )
   }
 
-  private func finishEditing(_ field: XCUIElement) {
+  private func finishEditing(_ field: XCUIElement) async throws {
     let focused = NSPredicate(format: "hasKeyboardFocus == true")
     guard focused.evaluate(with: field) else { return }
 
     let doneButton = app.buttons[Self.keyboardDoneButton].firstMatch
-    XCTAssertTrue(doneButton.wait(timeout: ScaledTimeouts.short))
-    XCTAssertTrue(doneButton.isVisible, "Keyboard Done button should be on screen")
+    try #require(await doneButton.wait(timeout: ScaledTimeouts.short))
+    try #require(doneButton.isVisible, "Keyboard Done button should be on screen")
     doneButton.forceTap()
-    XCTAssertTrue(
-      field.waitFor(NSPredicate(format: "hasKeyboardFocus == false")),
+    try #require(
+      await field.waitFor(NSPredicate(format: "hasKeyboardFocus == false")),
       "Numeric field should finish editing"
     )
     let numberPadKey = app.keyboards.keys["1"].firstMatch
-    XCTAssertTrue(
-      !numberPadKey.exists || !numberPadKey.isHittable
-        || numberPadKey.waitFor(NSPredicate(format: "exists == false OR isHittable == false")),
-      "Number pad should stop covering IP setup"
-    )
+    let numberPadCovers = numberPadKey.exists && numberPadKey.isHittable
+    if numberPadCovers {
+      try #require(
+        await numberPadKey.waitFor(NSPredicate(format: "exists == false OR isHittable == false")),
+        "Number pad should stop covering IP setup"
+      )
+    }
   }
 
   @discardableResult
@@ -142,5 +145,3 @@ struct IPSetupPage: Page {
     return TargetSetupPage(app: app)
   }
 }
-
-// swiftlint:enable prefer_nimble

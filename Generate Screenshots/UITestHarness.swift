@@ -1,7 +1,8 @@
 import Foundation
-import XCTest
+import Testing
+import XCUIAutomation
+import XCUITestKit
 
-// swiftlint:disable prefer_nimble
 /// Launches the app under its UI-test harness: a pinned clock, a simulated aircraft and seeded
 /// targets, for the screenshot and preview tests.
 enum UITestHarness {
@@ -46,14 +47,13 @@ enum UITestHarness {
   /// aircraft's `position`, and optionally one or two seeded configured
   /// targets. Handles the location-permission alert and the Apple Intelligence
   /// banner before returning.
-  @MainActor
   static func launch(
     _ app: XCUIApplication,
     now: String?,
     position: Position,
     seedTarget: Bool = true,
     seedNextTarget: Bool = false
-  ) {
+  ) async {
     app.launchArguments.append("-UITests")
     if let now {
       app.launchEnvironment["UITEST_NOW"] = now
@@ -76,41 +76,38 @@ enum UITestHarness {
     app.launch()
 
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    if springboard.alerts.buttons["Allow While Using App"].waitForExistence(timeout: 5) {
+    if await springboard.alerts.buttons["Allow While Using App"].wait(timeout: 5) {
       springboard.alerts.buttons["Allow While Using App"].tap()
     }
 
     // wait for Apple Intelligence banner to self-dismiss
-    _ = app.textFields["nonexistent"].waitForExistence(timeout: 10)
+    _ = await app.textFields["nonexistent"].wait(timeout: 10)
   }
 
   /// Taps the seeded target and drives any residual setup pages so `app` lands on FlyView (or the
   /// post-pass view once the run is over). Mirrors the fallback in `PostPassFlowTests` for
   /// SwiftUI's occasional setup-path restore.
-  @MainActor
-  static func openFlyView(in app: XCUIApplication) {
+  static func openFlyView(in app: XCUIApplication) async throws {
     let seededTarget = app.staticTexts[seedTargetName]
-    XCTAssertTrue(seededTarget.waitForExistence(timeout: 10), "Seeded target should appear")
+    try #require(await seededTarget.wait(timeout: 10), "Seeded target should appear")
     seededTarget.tap()
 
     let deadline = Date.now.addingTimeInterval(flyViewTimeout)
     while !isOnFlyView(app), Date.now < deadline {
       furthestSettledStep(in: app)?.tap()
-      Thread.sleep(forTimeInterval: stepSettle)
+      try? await Task.sleep(for: .seconds(stepSettle))
     }
-    XCTAssertTrue(isOnFlyView(app), "The seeded target's Fly screen should open")
+    try #require(isOnFlyView(app), "The seeded target's Fly screen should open")
   }
 
   // MARK: - Private Type Methods
 
-  @MainActor
   private static func isOnFlyView(_ app: XCUIApplication) -> Bool {
     app.descendants(matching: .any)["flyView"].exists || app.staticTexts["Past Target"].exists
   }
 
   /// The furthest setup step whose button sits wholly on screen. iPad's split view can hold a
   /// step's button in both columns, so each match is checked rather than the identifier alone.
-  @MainActor
   private static func furthestSettledStep(in app: XCUIApplication) -> XCUIElement? {
     for step in setupSteps.reversed() {
       let matches = app.buttons.matching(identifier: step).allElementsBoundByIndex
@@ -123,7 +120,6 @@ enum UITestHarness {
   /// the previous step as well as the one on to the next, and the previous page's bar stays until
   /// a push settles, so the furthest step on screen is the one to tap. Bottom-bar buttons never
   /// report `isHittable`, so the button's frame is what's checked.
-  @MainActor
   private static func isSettled(_ button: XCUIElement, in app: XCUIApplication) -> Bool {
     button.exists && !button.frame.isEmpty && app.frame.contains(button.frame)
   }
@@ -137,4 +133,3 @@ enum UITestHarness {
     case track(String)
   }
 }
-// swiftlint:enable prefer_nimble

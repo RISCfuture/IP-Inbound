@@ -15,12 +15,12 @@
   },
   "takes": {
     "flythrough": {
-      "test": "Generate Screenshots/PreviewRecording/testRecordPreview",
+      "test": "Generate Screenshots/PreviewRecording/`records the preview`()",
       "device": "iPhone 18 Pro Max"
     }
   },
   "stills": {
-    "test": "Generate Screenshots/StoreScreenshots/testCaptureStills",
+    "test": "Generate Screenshots/StoreScreenshots/`captures the stills`()",
     "devices": [
       "iPhone 18 Pro Max",
       "iPad Pro 13-inch (M5)",

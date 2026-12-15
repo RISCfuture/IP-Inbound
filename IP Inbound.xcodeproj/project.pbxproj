@@ -1962,7 +1962,7 @@
 			repositoryURL = "https://github.com/RISCfuture/XCUIPromoKit";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 3.0.1;
+				minimumVersion = 4.0.0;
 			};
 		};
 		011479EB2F779D5F003AEBCC /* XCRemoteSwiftPackageReference "SwiftGeographic" */ = {
@@ -1986,7 +1986,7 @@
 			repositoryURL = "https://github.com/RISCfuture/XCUITestKit";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 1.4.0;
+				minimumVersion = 2.0.0;
 			};
 		};
 		016F3ED02DD4F1E1006EEC6D /* XCRemoteSwiftPackageReference "swift-numerics" */ = {

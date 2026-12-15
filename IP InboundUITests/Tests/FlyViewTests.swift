@@ -1,10 +1,11 @@
 import CoreLocation
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
-
-final class FlyViewTests: BaseTestCase {
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class FlyViewTests: UITestCase {
 
   // MARK: - Type Properties
 
@@ -40,89 +41,80 @@ final class FlyViewTests: BaseTestCase {
   // MARK: - Helpers
 
   @discardableResult
-  @MainActor
-  private func configureTargetAndFly(named name: String) async -> FlyPage {
+  private func configureTargetAndFly(named name: String) async throws -> FlyPage {
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: name)
+    let setup = try await list.createTarget(named: name)
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("359")
-    ipPage.selectBearingReference("°T")
-    ipPage.enterOffsetDistance("4.8")
-    ipPage.enterGroundSpeed("120")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("359")
+    try await ipPage.selectBearingReference("°T")
+    try await ipPage.enterOffsetDistance("4.8")
+    try await ipPage.enterGroundSpeed("120")
 
     let totPage = await ipPage.tapTimeOnTarget()
-    totPage.selectZuluTime()
-    totPage.enterTime("18:00:00")
+    try await totPage.selectZuluTime()
+    try await totPage.enterTime("18:00:00")
 
     return await totPage.tapFly()
   }
 
-  @MainActor
-  private func cleanUpFromFly(_ name: String) {
+  private func cleanUpFromFly(_ name: String) async {
     let list = TargetListPage(app: app)
-    list.navigateBackToList()
-    list.deleteTarget(named: name)
+    await list.navigateBackToList()
+    await list.deleteTarget(named: name)
   }
 
   // Launches with the seeded "Flythrough" target and the given location fix, pinning `UITEST_NOW`
   // `secondsBeforeTOT` ahead of the seeded TOT, then navigates to the Fly view. Mirrors the
   // clock+location harness used by the required-speed tests, walking any residual setup pages that
   // SwiftUI sometimes restores across selection even with `isConfigured == true`.
-  @MainActor
   private func launchSeededFlythrough(
     fix: String,
     secondsBeforeTOT: TimeInterval
-  ) throws -> FlyPage {
-    let tot = try XCTUnwrap(
+  ) async throws -> FlyPage {
+    let tot = try #require(
       Self.uiTestNowFormatter.date(from: "2026-05-18T18:00:00.000Z")
     )
     let now = tot.addingTimeInterval(-secondsBeforeTOT)
 
     app = XCUIApplication()
-    app.disableLogStderrMirroring()
     app.launchArguments.append("-UITests")
     app.launchEnvironment["UITEST_NOW"] = Self.uiTestNowFormatter.string(from: now)
     app.launchEnvironment["UITEST_LOCATION"] = fix
     app.launchEnvironment["UITEST_SEED_TARGET"] = "1"
     app.launchEnvironment["UITEST_BYPASS_TOT_RESET"] = "1"
     app.resetAuthorizationStatus(for: .location)
-    app.launch()
-    waitForAppStability()
+    await app.launchAndWaitUntilReady(readyElement: { TargetListPage(app: $0).listView })
 
     let list = TargetListPage(app: app)
-    XCTAssertTrue(list.isDisplayed, "Seeded target list should appear")
-    let setup = list.selectTarget(named: "Flythrough")
-    return setup.advanceThroughSetupToFly()
+    try #require(await list.isDisplayed, "Seeded target list should appear")
+    let setup = try await list.selectTarget(named: "Flythrough")
+    return await setup.advanceThroughSetupToFly()
   }
 
   // Moving on-axis fix past the IP → `.toTarget` (IP→Target) guidance, which renders the CDI.
-  @MainActor
-  private func launchIntoIPToTarget() throws -> FlyPage {
-    try launchSeededFlythrough(fix: Self.ipToTargetFix, secondsBeforeTOT: 90)
+  private func launchIntoIPToTarget() async throws -> FlyPage {
+    try await launchSeededFlythrough(fix: Self.ipToTargetFix, secondsBeforeTOT: 90)
   }
 
   // Stationary fix → `.countdownOnly` guidance, whose `TOTView` renders the distance readout.
-  @MainActor
-  private func launchIntoCountdownWithDistance() throws -> FlyPage {
-    try launchSeededFlythrough(fix: Self.countdownFix, secondsBeforeTOT: 600)
+  private func launchIntoCountdownWithDistance() async throws -> FlyPage {
+    try await launchSeededFlythrough(fix: Self.countdownFix, secondsBeforeTOT: 600)
   }
 
   // Moving fix with no usable course → `IPTargetMath` is nil, so guidance falls back to
   // `.countdownOnly` with no geometry behind it.
-  @MainActor
-  private func launchIntoCountdownWithoutMath() throws -> FlyPage {
-    try launchSeededFlythrough(fix: Self.noCourseFix, secondsBeforeTOT: 600)
+  private func launchIntoCountdownWithoutMath() async throws -> FlyPage {
+    try await launchSeededFlythrough(fix: Self.noCourseFix, secondsBeforeTOT: 600)
   }
 
   // Wait for any fly view content to appear after navigating to FlyView.
   // The LocationStreamer in UI test mode delivers a static location, so the
   // fly view should render in countdownOnly mode after a brief delay.
-  @MainActor
-  private func waitForFlyContent(timeout: TimeInterval = 15) -> Bool {
+  private func waitForFlyContent(timeout: TimeInterval = 15) async -> Bool {
     // Nothing identifies the phase copy, so the rendered state is recognized by its text.
     let guidanceMsg = app.staticTexts["Guidance begins once aircraft is moving."]
-    if guidanceMsg.wait(timeout: timeout) { return true }
+    if await guidanceMsg.wait(timeout: timeout) { return true }
 
     // Also check for guidance mode texts
     let pposIP = app.staticTexts["P.POS → IP"]
@@ -132,109 +124,107 @@ final class FlyViewTests: BaseTestCase {
 
   // MARK: - Test 29
 
-  @MainActor
-  func testFlyView_ShowsTargetName() async throws {
-    await launchApp()
-    await configureTargetAndFly(named: "Echo")
+  @Test
+  func `Fly view shows target name`() async throws {
+    try await launchApp()
+    try await configureTargetAndFly(named: "Echo")
 
     // Wait for fly view to render (LocationStreamer delivers static location in test mode)
-    XCTAssertTrue(waitForFlyContent(), "Fly view content should appear")
+    try #require(await waitForFlyContent(), "Fly view content should appear")
 
     // In countdownOnly mode, target name is the main title
     let targetNamePredicate = NSPredicate(format: "label CONTAINS[c] %@", "Echo")
     let targetNameText = app.staticTexts.element(matching: targetNamePredicate)
-    XCTAssertTrue(
-      targetNameText.wait(timeout: 5),
+    try #require(
+      await targetNameText.wait(timeout: 5),
       "'Echo' should appear as static text in fly view"
     )
 
-    cleanUpFromFly("Echo")
+    await cleanUpFromFly("Echo")
   }
 
   // MARK: - Test 30
 
-  @MainActor
-  func testFlyView_CountdownMode_ShowsGuidanceMessage() async throws {
-    await launchApp()
-    await configureTargetAndFly(named: "GuidanceMsg")
+  @Test
+  func `Fly view countdown mode shows guidance message`() async throws {
+    try await launchApp()
+    try await configureTargetAndFly(named: "GuidanceMsg")
 
-    XCTAssertTrue(waitForFlyContent(), "Fly view content should appear")
+    try #require(await waitForFlyContent(), "Fly view content should appear")
 
     // In countdownOnly mode, the guidance message is always shown
     let guidanceText = app.staticTexts["Guidance begins once aircraft is moving."]
-    XCTAssertTrue(
-      guidanceText.wait(timeout: 5),
+    try #require(
+      await guidanceText.wait(timeout: 5),
       "'Guidance begins once aircraft is moving.' should be displayed in countdown mode"
     )
 
-    cleanUpFromFly("GuidanceMsg")
+    await cleanUpFromFly("GuidanceMsg")
   }
 
   // MARK: - Test 31
 
-  @MainActor
-  func testFlyView_CountdownMode_ShowsTimeToTOT() async throws {
-    await launchApp()
-    await configureTargetAndFly(named: "CountdownTOT")
+  @Test
+  func `Fly view countdown mode shows time to TOT`() async throws {
+    try await launchApp()
+    try await configureTargetAndFly(named: "CountdownTOT")
 
-    XCTAssertTrue(waitForFlyContent(), "Fly view content should appear")
+    try #require(await waitForFlyContent(), "Fly view content should appear")
 
     // Look for "TO TOT" or "Past TOT" text in countdown
     // Note: CountdownView uses .textCase(.uppercase) so "to TOT" becomes "TO TOT"
     let toTOT = app.staticTexts["TO TOT"]
     let pastTOT = app.staticTexts["Past TOT"]
-    XCTAssertTrue(
-      toTOT.wait(timeout: 5) || pastTOT.wait(timeout: 2),
-      "Countdown should contain 'TO TOT' or 'Past TOT' text"
-    )
+    let hasCountdownText = await toTOT.wait(timeout: 5) ? true : await pastTOT.wait(timeout: 2)
+    try #require(hasCountdownText, "Countdown should contain 'TO TOT' or 'Past TOT' text")
 
-    cleanUpFromFly("CountdownTOT")
+    await cleanUpFromFly("CountdownTOT")
   }
 
   // MARK: - Test 32
 
-  @MainActor
-  func testFlyView_WithMovement_ShowsCDI() throws {
-    let flyPage = try launchIntoIPToTarget()
+  @Test
+  func `Fly view with movement shows CDI`() async throws {
+    let flyPage = try await launchIntoIPToTarget()
 
     // The IP→Target header confirms `.toTarget` guidance is active; the CDI is the navigation
     // display for that phase, which a static-location countdown never renders.
-    XCTAssertTrue(
-      app.staticTexts["IP → Target"].wait(timeout: 12),
+    try #require(
+      await app.staticTexts["IP → Target"].wait(timeout: 12),
       "Moving past the IP should enter IP→Target guidance"
     )
-    XCTAssertTrue(
-      flyPage.cdi.wait(timeout: 5),
+    try #require(
+      await flyPage.cdi.wait(timeout: 5),
       "CDI should render once the aircraft is moving with active guidance"
     )
   }
 
   // MARK: - Test 33
 
-  @MainActor
-  func testFlyView_PostIP_ShowsIPToTarget() throws {
-    _ = try launchIntoIPToTarget()
+  @Test
+  func `Fly view post-IP shows IP to target`() async throws {
+    _ = try await launchIntoIPToTarget()
 
     // Past the IP and inbound, the header must read IP→Target — not the pre-IP "P.POS → IP" nor the
     // bypass "P.POS → Target". Assert the specific header and rule out the other phases.
-    XCTAssertTrue(
-      app.staticTexts["IP → Target"].wait(timeout: 12),
+    try #require(
+      await app.staticTexts["IP → Target"].wait(timeout: 12),
       "Moving past the IP should show IP→Target guidance"
     )
-    XCTAssertFalse(
-      app.staticTexts["P.POS → IP"].exists,
+    try #require(
+      !(app.staticTexts["P.POS → IP"].exists),
       "Pre-IP guidance must not be shown once past the IP"
     )
-    XCTAssertFalse(
-      app.staticTexts["P.POS → Target"].exists,
+    try #require(
+      !(app.staticTexts["P.POS → Target"].exists),
       "IP-bypass guidance must not be shown on the normal IP→Target run-in"
     )
   }
 
   // MARK: - Test 34
 
-  @MainActor
-  func testFlyView_CountdownMode_ShowsDistanceReadout() throws {
+  @Test
+  func `Fly view countdown mode shows distance readout`() async throws {
     // `configureTargetAndFly` injects no location, so `pposToTarget` is nil and the TOTView distance
     // readout never renders (the original test asserted nothing here — a no-op `else` branch let it
     // pass silently). The stationary harness puts the app in `.countdownOnly` with a valid position,
@@ -244,10 +234,10 @@ final class FlyViewTests: BaseTestCase {
     // pinned to the bottom safe-area edge, where the SwiftUI `.onTapGesture` responds to synthesized
     // taps only unreliably (and the cycled unit persists in `@Default`, making the start state
     // non-deterministic across runs). The cycling logic itself is trivial.
-    let flyPage = try launchIntoCountdownWithDistance()
+    let flyPage = try await launchIntoCountdownWithDistance()
 
-    XCTAssertTrue(
-      flyPage.flyDistanceDisplay.wait(timeout: 12),
+    try #require(
+      await flyPage.flyDistanceDisplay.wait(timeout: 12),
       "TOTView distance readout should render in countdown mode"
     )
   }
@@ -259,122 +249,118 @@ final class FlyViewTests: BaseTestCase {
   // TOT, and a static rich-fix pre-IP heading toward the IP at 35 m/s. Mirrors
   // the "5-fly-pre-ip" screenshot scenario, which puts `FlyView` into
   // `.toIPWithSpeedGuidance`, the mode that renders `TimingView`.
-  @MainActor
-  func testFlyView_ShowsRequiredSpeedForTOT() throws {
+  @Test
+  func `Fly view shows required speed for TOT`() async throws {
     // The aircraft is 5 NM north of the IP on the run-in axis (no turn) but flying ~35 m/s — well
     // below the run-in speed — so it reaches the IP more than the on-time window late while still
     // recoverable at max speed. FlyView is therefore in `.toIPWithSpeedGuidance`, and because the
     // arrival sits outside the green on-time window it renders the required-speed callout (which is
     // hidden while on time). The clock ticks from UITEST_NOW, so it is set ~360 s before TOT to keep
     // this off-time, pre-bypass state through navigation and the wait below.
-    let flyPage = try launchSeededFlythrough(
+    let flyPage = try await launchSeededFlythrough(
       fix: "36.935565,-115.457402,1502,179,35",
       secondsBeforeTOT: 360
     )
     let requiredSpeed = flyPage.requiredSpeedDisplay
-    XCTAssertTrue(
-      requiredSpeed.wait(timeout: 12),
+    try #require(
+      await requiredSpeed.wait(timeout: 12),
       "Required-speed callout should render in pre-IP speed-guidance mode"
     )
-    XCTAssertTrue(
+    try #require(
       requiredSpeed.label.localizedCaseInsensitiveContains("req."),
       "Required-speed callout should show the ‘(… req.)’ copy, was ‘\(requiredSpeed.label)’"
     )
 
-    flyPage.captureScreenshot(name: "FlyView-RequiredSpeed", test: self)
+    flyPage.captureScreenshot(name: "FlyView-RequiredSpeed")
   }
 
-  @MainActor
-  func testFlyView_HidesRequiredSpeedWhenBypassingIP() throws {
+  @Test
+  func `Fly view hides required speed when bypassing IP`() async throws {
     // Off the run-in axis with a large turn still required, this geometry can't make the TOT even
     // at max speed, so FlyView bypasses the IP. The required-speed callout must be hidden there: a
     // finite “req.” speed would wrongly imply the time-on-target is still achievable.
-    let flyPage = try launchSeededFlythrough(
+    let flyPage = try await launchSeededFlythrough(
       fix: "36.853375,-115.593249,1502,179,62",
       secondsBeforeTOT: 5 * 60
     )
 
     // The bypass title confirms the mode; once it’s on screen the timing readout has rendered.
     let bypassTitle = app.staticTexts["P.POS → Target"]
-    XCTAssertTrue(
-      bypassTitle.wait(timeout: 12),
+    try #require(
+      await bypassTitle.wait(timeout: 12),
       "This geometry should bypass the IP"
     )
 
-    XCTAssertFalse(
-      flyPage.requiredSpeedDisplay.exists,
+    try #require(
+      !flyPage.requiredSpeedDisplay.exists,
       "Required-speed callout must be hidden when bypassing the IP"
     )
   }
 
   // MARK: - Test 36
 
-  @MainActor
-  func testFlyView_NoUsableCourse_KeepsCountdownReadouts() throws {
+  @Test
+  func `Fly view no usable course keeps countdown readouts`() async throws {
     // With no course to solve from, `FlyView` gets no `IPTargetMath` at all and falls back to the
     // countdown. Distance-to-target and push time are geometry between the position and the target,
     // needing neither speed nor course, so both must survive that fallback.
-    let flyPage = try launchIntoCountdownWithoutMath()
+    let flyPage = try await launchIntoCountdownWithoutMath()
 
-    XCTAssertTrue(
-      flyPage.flyDistanceDisplay.wait(timeout: 12),
+    try #require(
+      await flyPage.flyDistanceDisplay.wait(timeout: 12),
       "Distance readout should survive a fix with no usable course"
     )
     // The seeded clock fixes the target time at 18:00:00Z and the run-in at 144 s, so the push
     // time has one right answer whatever zone the host keeps. Reading it as anything else means
     // the readout has been rendered in local time under a `Z`, which it once was.
-    XCTAssertEqual(
-      flyPage.flyTOTDisplay.label,
-      "1757Z",
+    try #require(
+      flyPage.flyTOTDisplay.label == "1757Z",
       "Push-time readout should survive a fix with no usable course, and state zulu time"
     )
 
     // At 62 m/s the movement threshold is long passed, so a solved `IPTargetMath` would have put a
     // run-in phase on screen. Its absence is what pins the fallback to the missing course.
-    XCTAssertNil(
-      flyPage.guidanceMode,
+    try #require(
+      flyPage.guidanceMode == nil,
       "A fix with no usable course has no run-in geometry to show a phase for"
     )
   }
 
   // MARK: - Test 37
 
-  @MainActor
-  func testFlyView_StandsDownOnceTheRunExpires() throws {
+  @Test
+  func `Fly view stands down once the run expires`() async throws {
     // Arrives with the run still inside its grace and then touches nothing. A run outlives the
     // screen showing it, so nothing but the clock can end one — and the pilot who pockets the phone
     // on this screen is exactly who the bound is for.
-    let flyPage = try launchSeededFlythrough(
+    let flyPage = try await launchSeededFlythrough(
       fix: Self.shortOfIPMovingFix,
       secondsBeforeTOT: Self.standDownMargin - Self.postTOTGraceSeconds
     )
-    XCTAssertTrue(flyPage.isDisplayed, "Fly screen should appear")
+    try #require(await flyPage.isDisplayed, "Fly screen should appear")
 
     // Past the time on target but inside the grace, the run is still one the pilot may be pressing,
     // so it is still steering. Asserting it here is what makes the wait below a transition rather
     // than a state.
-    XCTAssertEqual(
-      flyPage.guidanceMode,
-      "P.POS → Target",
+    try #require(
+      flyPage.guidanceMode == "P.POS → Target",
       "Inside the grace a lapsed run should still be steering to the target"
     )
 
     let postPass = PostPassPage(app: app)
-    XCTAssertTrue(
-      postPass.waitUntilDisplayed(timeout: Self.standDownMargin + 60),
+    try #require(
+      await postPass.waitUntilDisplayed(timeout: Self.standDownMargin + 60),
       "The run should stand itself down once its expiry passes, with no interaction"
     )
     // The target was never crossed — the aircraft is still short of the IP — so the screen must
     // report the time on target gone by, not a pass it did not fly.
-    XCTAssertTrue(
+    try #require(
       postPass.lapsedTitle.exists,
       "A run that lapsed short of the target should read 'Past TOT', not 'Past Target'"
     )
-    XCTAssertNil(
-      flyPage.guidanceMode,
+    try #require(
+      flyPage.guidanceMode == nil,
       "No steering guidance should remain once the run has stood down"
     )
   }
 }
-
-// swiftlint:enable prefer_nimble

@@ -1,13 +1,15 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct TargetSetupPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    app.buttons["defineIPButton"].wait(timeout: 5)
+    get async {
+      await app.buttons["defineIPButton"].wait(timeout: 5)
+    }
   }
 
   // MARK: - Elements
@@ -20,36 +22,36 @@ struct TargetSetupPage: Page {
 
   // MARK: - Actions
 
-  func enterTargetName(_ name: String) {
-    let field = scrollToVisible(targetNameField) ?? targetNameField
-    XCTAssertTrue(field.wait(timeout: 5), "Target name field should appear")
-    field.clearAndType("\(name)\n", app: app)
+  func enterTargetName(_ name: String) async throws {
+    let field = await scrollToVisible(targetNameField) ?? targetNameField
+    try #require(await field.wait(timeout: 5), "Target name field should appear")
+    await field.clearAndType("\(name)\n", app: app)
   }
 
-  func tapCoordinatesToCycleFormat() {
-    let coords = scrollToVisible(targetCoordinates) ?? targetCoordinates
-    XCTAssertTrue(coords.wait(timeout: 3), "Coordinates should be displayed")
+  func tapCoordinatesToCycleFormat() async throws {
+    let coords = await scrollToVisible(targetCoordinates) ?? targetCoordinates
+    try #require(await coords.wait(timeout: 3), "Coordinates should be displayed")
     coords.forceTap()
   }
 
   @discardableResult
-  func tapSetCoordinates() -> CoordinateEntryPage {
-    let button = scrollToVisible(setCoordinatesButton) ?? setCoordinatesButton
-    XCTAssertTrue(button.wait(timeout: 3), "Set Coordinates button should appear")
+  func tapSetCoordinates() async throws -> CoordinateEntryPage {
+    let button = await scrollToVisible(setCoordinatesButton) ?? setCoordinatesButton
+    try #require(await button.wait(timeout: 3), "Set Coordinates button should appear")
     button.forceTap()
     return CoordinateEntryPage(app: app)
   }
 
   @discardableResult
-  func tapFindLocation() -> FindLocationPage {
-    let button = scrollToVisible(findLocationButton) ?? findLocationButton
+  func tapFindLocation() async -> FindLocationPage {
+    let button = await scrollToVisible(findLocationButton) ?? findLocationButton
     button.forceTap()
     return FindLocationPage(app: app)
   }
 
   @discardableResult
-  func tapDefineIP() -> IPSetupPage {
-    XCTAssertTrue(defineIPButton.wait(timeout: 5), "Define IP button should appear")
+  func tapDefineIP() async throws -> IPSetupPage {
+    try #require(await defineIPButton.wait(timeout: 5), "Define IP button should appear")
     defineIPButton.forceTap()
     return IPSetupPage(app: app)
   }
@@ -66,14 +68,14 @@ struct TargetSetupPage: Page {
   /// selection even with `isConfigured == true`; this walks whichever forward
   /// links are present (each guarded by an existence wait, never a fixed sleep).
   @discardableResult
-  func advanceThroughSetupToFly() -> FlyPage {
-    if defineIPButton.wait(timeout: 2) {
+  func advanceThroughSetupToFly() async -> FlyPage {
+    if await defineIPButton.wait(timeout: 2) {
       defineIPButton.tap()
     }
-    if app.buttons["timeOnTargetButton"].wait(timeout: 2) {
+    if await app.buttons["timeOnTargetButton"].wait(timeout: 2) {
       app.buttons["timeOnTargetButton"].tap()
     }
-    if app.buttons["flyButton"].wait(timeout: 2) {
+    if await app.buttons["flyButton"].wait(timeout: 2) {
       app.buttons["flyButton"].tap()
     }
     return FlyPage(app: app)
@@ -81,11 +83,9 @@ struct TargetSetupPage: Page {
 
   // MARK: - Queries
 
-  func coordinatesLabel() -> String {
-    let coords = scrollToVisible(targetCoordinates) ?? targetCoordinates
-    XCTAssertTrue(coords.wait(timeout: 5), "Coordinates should be displayed")
+  func coordinatesLabel() async throws -> String {
+    let coords = await scrollToVisible(targetCoordinates) ?? targetCoordinates
+    try #require(await coords.wait(timeout: 5), "Coordinates should be displayed")
     return coords.label
   }
 }
-
-// swiftlint:enable prefer_nimble

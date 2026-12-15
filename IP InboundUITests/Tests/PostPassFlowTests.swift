@@ -1,14 +1,15 @@
 import CoreLocation
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 // Deterministic post-pass flow driven by the clock+location harness:
 // pinned `UITEST_NOW` past the seeded target's TOT, a static
 // `UITEST_LOCATION` placed beyond the target along the run-in axis, and two
 // pre-configured seed targets so the "Fly next target" button has a candidate.
-final class PostPassFlowTests: BaseTestCase {
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class PostPassFlowTests: UITestCase {
 
   // MARK: - Type Properties
 
@@ -28,30 +29,30 @@ final class PostPassFlowTests: BaseTestCase {
 
   // MARK: - Methods
 
-  @MainActor
-  func testPostPass_ShowsPastTargetAndFliesNextTarget() async throws {
-    let now = try XCTUnwrap(Self.uiTestNowFormatter.date(from: Self.nowISO))
+  @Test
+  func `Post pass shows past target and flies next target`() async throws {
+    let now = try #require(Self.uiTestNowFormatter.date(from: Self.nowISO))
 
-    launchWithSeededTargets(now: now, location: Self.pastTargetFix)
+    await launchWithSeededTargets(now: now, location: Self.pastTargetFix)
 
     let list = TargetListPage(app: app)
-    XCTAssertTrue(list.isDisplayed, "Target list should appear with the seeded targets")
+    try #require(await list.isDisplayed, "Target list should appear with the seeded targets")
 
-    _ = list.selectTarget(named: "Flythrough")
+    _ = try await list.selectTarget(named: "Flythrough")
 
     let postPass = PostPassPage(app: app)
-    if !postPass.waitUntilDisplayed(timeout: 8) {
+    if !(await postPass.waitUntilDisplayed(timeout: 8)) {
       // `isConfigured = true` is supposed to trigger skip-to-fly; SwiftUI's
       // setup-flow `@State` sometimes preserves prior path on selection so
       // we land on the Define Target page. Tap-only walk through the
       // already-populated configured pages to reach Fly — mirrors
       // HarnessFlythroughTests's fallback. No keyboard input.
       let setup = TargetSetupPage(app: app)
-      let ipPage = setup.tapDefineIP()
+      let ipPage = try await setup.tapDefineIP()
       let totPage = await ipPage.tapTimeOnTarget()
       await totPage.tapFly()
-      XCTAssertTrue(
-        postPass.waitUntilDisplayed(timeout: 12),
+      try #require(
+        await postPass.waitUntilDisplayed(timeout: 12),
         "Post-pass screen should appear once past the target and past TOT"
       )
     }
@@ -59,31 +60,31 @@ final class PostPassFlowTests: BaseTestCase {
     // This route crosses the target, so the screen reports a pass flown. The page locates itself
     // by identifier now that the headline distinguishes that from a run that merely lapsed, so the
     // crossed headline is asserted here rather than implied by the screen having appeared.
-    XCTAssertTrue(
-      postPass.crossedTitle.wait(timeout: 5),
+    try #require(
+      await postPass.crossedTitle.wait(timeout: 5),
       "A pass flown over the target should read ‘Past Target’"
     )
 
-    XCTAssertTrue(
-      app.staticTexts["Flythrough"].wait(timeout: 5),
+    try #require(
+      await app.staticTexts["Flythrough"].wait(timeout: 5),
       "Post-pass screen should name the flown target"
     )
 
-    XCTAssertTrue(postPass.missText.wait(timeout: 5))
+    try #require(await postPass.missText.wait(timeout: 5))
     let missLabel = postPass.missLabel
-    XCTAssertTrue(
+    try #require(
       missLabel.localizedCaseInsensitiveContains("late"),
       "Miss text should read late (now is 8 s past TOT), got: ‘\(missLabel)’"
     )
 
-    postPass.captureScreenshot(name: "PostPass-PastTarget-Flythrough", test: self)
+    postPass.captureScreenshot(name: "PostPass-PastTarget-Flythrough")
 
     // Tap "Fly next target" — NextHop becomes the active target. SwiftUI's
     // skip-to-fly path is flakey across selections; the next target may land
     // on TargetSetupView (name in targetNameField) or directly on FlyView
     // (name as a StaticText). Either satisfies the contract that the next
     // target is now active.
-    postPass.tapFlyNextTarget()
+    try await postPass.tapFlyNextTarget()
 
     let nextHopActive = NSPredicate(
       format: "(elementType == %d AND label == %@) OR (elementType == %d AND value == %@)",
@@ -93,8 +94,8 @@ final class PostPassFlowTests: BaseTestCase {
       "NextHop"
     )
     let nextHopElement = app.descendants(matching: .any).element(matching: nextHopActive)
-    XCTAssertTrue(
-      nextHopElement.wait(timeout: 15),
+    try #require(
+      await nextHopElement.wait(timeout: 15),
       "Tapping ‘Fly next target’ should make NextHop the active target"
     )
 
@@ -103,8 +104,7 @@ final class PostPassFlowTests: BaseTestCase {
 
   // MARK: - Helpers
 
-  @MainActor
-  private func launchWithSeededTargets(now: Date, location: String) {
+  private func launchWithSeededTargets(now: Date, location: String) async {
     let knownApps = ["codes.tim.FART"]
     for bundleID in knownApps {
       let other = XCUIApplication(bundleIdentifier: bundleID)
@@ -116,7 +116,6 @@ final class PostPassFlowTests: BaseTestCase {
     }
 
     app = XCUIApplication()
-    app.disableLogStderrMirroring()
     app.launchArguments.append("-UITests")
     app.launchEnvironment["UITEST_NOW"] = Self.uiTestNowFormatter.string(from: now)
     app.launchEnvironment["UITEST_LOCATION"] = location
@@ -127,22 +126,17 @@ final class PostPassFlowTests: BaseTestCase {
     // overwrite it during the fallback navigation path.
     app.launchEnvironment["UITEST_BYPASS_TOT_RESET"] = "1"
     app.resetAuthorizationStatus(for: .location)
-    app.launch()
-    waitForAppStability()
+    await app.launchAndWaitUntilReady(readyElement: { TargetListPage(app: $0).listView })
   }
 
   // Screenshot capture on the next target's screen. Uses a generic `Page`
   // wrapper because the visible screen after "Fly next target" depends on
   // SwiftUI's navigation reset behavior — the assertion above already verified
   // the target is active; this just attaches the rendered state.
-  @MainActor
   private func captureNextTargetScreenshot() {
-    let screenshot = XCUIScreen.main.screenshot()
-    let attachment = XCTAttachment(screenshot: screenshot)
-    attachment.name = "PostPass-NextTarget-NextHop"
-    attachment.lifetime = .keepAlways
-    add(attachment)
+    Attachment.record(
+      XCUIScreen.main.screenshot().pngRepresentation,
+      named: "PostPass-NextTarget-NextHop.png"
+    )
   }
 }
-
-// swiftlint:enable prefer_nimble

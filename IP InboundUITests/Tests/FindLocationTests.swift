@@ -1,7 +1,7 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 // Exercises the Find-Location search/select flow reached from target setup.
 //
@@ -14,7 +14,8 @@ import XCUITestKit
 // population) rather than on a specific place, and the selection assertion
 // checks that the target *changed* from its seeded value rather than matching
 // an exact MapKit-provided string.
-final class FindLocationTests: BaseTestCase {
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class FindLocationTests: UITestCase {
 
   // MARK: - Type Properties
 
@@ -23,51 +24,52 @@ final class FindLocationTests: BaseTestCase {
 
   // MARK: - Test: search populates suggestions
 
-  @MainActor
-  func testFindLocation_SearchPopulatesSuggestions() async throws {
-    await launchApp()
+  @Test
+  func `Find location search populates suggestions`() async throws {
+    try await launchApp()
 
-    let setup = TargetListPage(app: app).createTarget(named: "Find Suggestions")
-    let findLocation = setup.tapFindLocation()
-    XCTAssertTrue(findLocation.isDisplayed, "Find Location sheet should appear")
+    let setup = try await TargetListPage(app: app).createTarget(named: "Find Suggestions")
+    let findLocation = await setup.tapFindLocation()
+    try #require(await findLocation.isDisplayed, "Find Location sheet should appear")
 
-    findLocation.search(for: Self.searchQuery)
+    try await findLocation.search(for: Self.searchQuery)
 
-    XCTAssertTrue(
-      findLocation.firstSuggestion.wait(timeout: 15),
+    try #require(
+      await findLocation.firstSuggestion.wait(timeout: 15),
       "Searching for a well-known place should populate the suggestions list"
     )
-    XCTAssertTrue(findLocation.hasSuggestions, "Suggestions list should be non-empty after search")
+    try #require(findLocation.hasSuggestions, "Suggestions list should be non-empty after search")
   }
 
   // MARK: - Test: selecting a suggestion updates the target
 
-  @MainActor
-  func testFindLocation_SelectingSuggestionUpdatesTarget() async throws {
-    await launchApp()
+  @Test
+  func `Find location selecting suggestion updates target`() async throws {
+    try await launchApp()
 
-    let setup = TargetListPage(app: app).createTarget(named: "Find Select")
+    let setup = try await TargetListPage(app: app).createTarget(named: "Find Select")
 
     // A new target seeds its coordinate from the current location fix
     // (San Francisco, per `defaultFix`), so capture that baseline to prove the
     // selection actually changed the target rather than merely existing.
-    let seededCoordinates = setup.coordinatesLabel()
+    let seededCoordinates = try await setup.coordinatesLabel()
 
-    let findLocation = setup.tapFindLocation()
-    XCTAssertTrue(findLocation.isDisplayed, "Find Location sheet should appear")
+    let findLocation = await setup.tapFindLocation()
+    try #require(await findLocation.isDisplayed, "Find Location sheet should appear")
 
-    findLocation.search(for: Self.searchQuery)
+    try await findLocation.search(for: Self.searchQuery)
     // Confirm a real suggestion landed in the list before tapping; otherwise
     // `selectFirstSuggestion` would tap whatever fallback cell XCUITest
     // returns and the geocode never fires, producing an unactionable assertion
     // failure ("coords didn't change") that we'd misread as a real bug.
-    try XCTSkipUnless(
-      findLocation.firstSuggestion.wait(timeout: 15),
-      "MapKit did not return a suggestion within 15s — skipping (test depends on live MKLocalSearchCompleter)"
-    )
-    let returned = findLocation.selectFirstSuggestion()
-    XCTAssertTrue(
-      returned.isDisplayed,
+    guard await findLocation.firstSuggestion.wait(timeout: 15) else {
+      try Test.cancel(
+        "MapKit did not return a suggestion within 15s — skipping (test depends on live MKLocalSearchCompleter)"
+      )
+    }
+    let returned = try await findLocation.selectFirstSuggestion()
+    try #require(
+      await returned.isDisplayed,
       "Should return to target setup after selecting a suggestion"
     )
 
@@ -75,18 +77,19 @@ final class FindLocationTests: BaseTestCase {
     // coordinate replaces the seeded one. Wait for the coordinate label to
     // change (the lookup is asynchronous), then assert both fields reflect the
     // selection.
-    let updatedCoordinates = waitForCoordinatesLabelToChange(from: seededCoordinates, on: returned)
-    XCTAssertNotEqual(
-      seededCoordinates,
-      updatedCoordinates,
+    let updatedCoordinates = try await waitForCoordinatesLabelToChange(
+      from: seededCoordinates,
+      on: returned
+    )
+    try #require(
+      seededCoordinates != updatedCoordinates,
       "Selecting a location should replace the seeded coordinate"
     )
 
-    let updatedName = nameFieldValue()
-    XCTAssertFalse(updatedName.isEmpty, "Target name should be populated from the selection")
-    XCTAssertNotEqual(
-      updatedName,
-      Self.seededTargetName,
+    let updatedName = try await nameFieldValue()
+    try #require(!updatedName.isEmpty, "Target name should be populated from the selection")
+    try #require(
+      updatedName != Self.seededTargetName,
       "Selecting a location should replace the seeded target name"
     )
   }
@@ -96,23 +99,19 @@ final class FindLocationTests: BaseTestCase {
   // Waits until the displayed coordinates label differs from `previous`
   // (the coordinate lookup is asynchronous) and returns the new value.
   // Returns the last observed value if it never changes within the timeout.
-  @MainActor
   private func waitForCoordinatesLabelToChange(
     from previous: String,
     on page: TargetSetupPage,
     timeout: TimeInterval = 30
-  ) -> String {
+  ) async throws -> String {
     let coords = app.buttons["targetCoordinates"]
-    _ = coords.waitFor(NSPredicate(format: "label != %@", previous), timeout: timeout)
-    return page.coordinatesLabel()
+    _ = await coords.waitFor(NSPredicate(format: "label != %@", previous), timeout: timeout)
+    return try await page.coordinatesLabel()
   }
 
-  @MainActor
-  private func nameFieldValue() -> String {
+  private func nameFieldValue() async throws -> String {
     let field = app.textFields["targetNameField"]
-    XCTAssertTrue(field.wait(timeout: 5), "Target name field should exist")
+    try #require(await field.wait(timeout: 5), "Target name field should exist")
     return (field.value as? String) ?? ""
   }
 }
-
-// swiftlint:enable prefer_nimble

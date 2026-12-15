@@ -1,7 +1,7 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct TargetListPage: Page {
   /// The share of the window's width below which the target list is a sidebar beside a detail pane.
@@ -10,7 +10,9 @@ struct TargetListPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    app.buttons["addTargetButton"].wait(timeout: 15)
+    get async {
+      await app.buttons["addTargetButton"].wait(timeout: 15)
+    }
   }
 
   var listView: XCUIElement { app.descendant(id: "targetList") }
@@ -36,31 +38,29 @@ struct TargetListPage: Page {
   // MARK: - Methods
 
   @discardableResult
-  func tapAddTarget() -> TargetSetupPage {
-    XCTAssertTrue(addTargetButton.wait(timeout: 15), "addTargetButton should appear")
+  func tapAddTarget() async throws -> TargetSetupPage {
+    try #require(await addTargetButton.wait(timeout: 15), "addTargetButton should appear")
     addTargetButton.forceTap()
     return TargetSetupPage(app: app)
   }
 
   @discardableResult
-  func createTarget(named name: String) -> TargetSetupPage {
-    let setupPage = tapAddTarget()
-    XCTAssertTrue(setupPage.isDisplayed, "Target setup page should appear")
-    setupPage.enterTargetName(name)
+  func createTarget(named name: String) async throws -> TargetSetupPage {
+    let setupPage = try await tapAddTarget()
+    try #require(await setupPage.isDisplayed, "Target setup page should appear")
+    try await setupPage.enterTargetName(name)
     return setupPage
   }
 
   @discardableResult
-  func tapTutorial() -> TutorialPage {
-    XCTAssertTrue(tutorialButton.wait(timeout: 5), "tutorialButton should appear")
+  func tapTutorial() async throws -> TutorialPage {
+    try #require(await tutorialButton.wait(timeout: 5), "tutorialButton should appear")
     let tutorialTitle = app.staticTexts["How to Use IP Inbound"]
     // Try tapping the button up to 3 times (may fail if another app interrupts)
     for attempt in 0..<3 {
       if attempt > 0 {
-        // Re-activate our app in case another app stole focus, then wait for it
-        // to return to the foreground rather than sleeping a fixed interval.
+        // Re-activate our app in case another app stole focus; activate() returns once it is frontmost.
         app.activate()
-        _ = app.wait(for: .runningForeground, timeout: 5)
       }
       if tutorialButton.isHittable {
         tutorialButton.tap()
@@ -68,15 +68,15 @@ struct TargetListPage: Page {
         // Fallback: tap via coordinate to bypass hittability check
         tutorialButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
       }
-      if tutorialTitle.wait(timeout: 3) { break }
+      if await tutorialTitle.wait(timeout: 3) { break }
     }
     return TutorialPage(app: app)
   }
 
   @discardableResult
-  func selectTarget(named name: String) -> TargetSetupPage {
-    let cell = targetCell(named: name)
-    XCTAssertNotNil(cell, "Target '\(name)' should exist in list")
+  func selectTarget(named name: String) async throws -> TargetSetupPage {
+    let cell = await targetCell(named: name)
+    try #require(cell != nil, "Target '\(name)' should exist in list")
     if let cell { cell.forceTap() }
     return TargetSetupPage(app: app)
   }
@@ -87,11 +87,11 @@ struct TargetListPage: Page {
   /// which leaving it restores. Each iteration waits for the next state rather than
   /// sleeping a fixed interval: `addTargetButton.wait(timeout:)` is the loop's settle.
   @discardableResult
-  func navigateBackToList() -> Self {
+  func navigateBackToList() async -> Self {
     for _ in 0..<6 {
-      if addTargetButton.wait(timeout: 1) { break }
+      if await addTargetButton.wait(timeout: 1) { break }
       let backButton = app.buttons["BackButton"]
-      guard backButton.wait(timeout: 3) else { break }
+      guard await backButton.wait(timeout: 3) else { break }
       if backButton.isHittable {
         backButton.tap()
       } else {
@@ -101,7 +101,7 @@ struct TargetListPage: Page {
     return self
   }
 
-  func deleteTarget(named name: String) {
+  func deleteTarget(named name: String) async {
     // Match the swipe-action Delete button only — exclude the numeric/coordinate
     // keypad's backspace (accessibilityIdentifier `keypad-Delete`, label "Delete"),
     // which stays in the iPad split-view detail pane during sidebar cleanup.
@@ -113,29 +113,31 @@ struct TargetListPage: Page {
     var iterations = 0
     while iterations < 5 {
       iterations += 1
-      guard let cell = findCell(named: name) else { break }
+      guard let cell = await findCell(named: name) else { break }
+      // A cell that XCUIAutomation reports with an infinite frame raises an exception when swiped.
+      guard !cell.frame.isInfinite, !cell.frame.isNull else { break }
       // On iPad, sidebar cells may have empty visible frame — use coordinate-based swipe
       let start = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
       let end = cell.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
       start.press(forDuration: 0.1, thenDragTo: end)
       let deleteButton = app.buttons.matching(swipeActionDelete).firstMatch
-      if deleteButton.wait(timeout: 2) {
+      if await deleteButton.wait(timeout: 2) {
         deleteButton.tap()
-        _ = deleteButton.waitForAbsence(timeout: 2)
+        _ = await deleteButton.waitUntilGone(timeout: 2)
         // Wait for the removed row's text to leave the hierarchy (the deletion
         // animation finishing) rather than sleeping a fixed interval before
         // re-querying for any remaining duplicate.
-        _ = app.staticTexts[name].firstMatch.waitForAbsence(timeout: 2)
+        _ = await app.staticTexts[name].firstMatch.waitUntilGone(timeout: 2)
       }
     }
   }
 
-  func targetCell(named name: String) -> XCUIElement? {
-    findCell(named: name)
+  func targetCell(named name: String) async -> XCUIElement? {
+    await findCell(named: name)
   }
 
-  func cellContainsTimeText(named name: String) -> Bool {
-    guard let cell = targetCell(named: name) else { return false }
+  func cellContainsTimeText(named name: String) async -> Bool {
+    guard let cell = await targetCell(named: name) else { return false }
     // swiftlint:disable:next force_try
     let timePattern = try! NSRegularExpression(pattern: #"\d{1,2}:\d{2}(\s*(AM|PM|am|pm))?"#)
     for i in 0..<cell.staticTexts.count {
@@ -151,10 +153,8 @@ struct TargetListPage: Page {
 
   /// The cell showing `name`, matched by its text rather than its row so that it still resolves
   /// to the same target while a deletion shifts the rows around it.
-  private func findCell(named name: String) -> XCUIElement? {
+  private func findCell(named name: String) async -> XCUIElement? {
     let cell = app.cells.containing(.staticText, identifier: name).firstMatch
-    return cell.wait(timeout: 5) ? cell : nil
+    return await cell.wait(timeout: 5) ? cell : nil
   }
 }
-
-// swiftlint:enable prefer_nimble

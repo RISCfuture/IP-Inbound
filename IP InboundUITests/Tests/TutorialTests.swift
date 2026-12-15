@@ -1,75 +1,74 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
-
-final class TutorialTests: BaseTestCase {
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class TutorialTests: UITestCase {
 
   // MARK: - Test 35
 
-  @MainActor
-  func testTutorial_ShowsTitle() async throws {
-    await launchApp()
+  @Test
+  func `Tutorial shows title`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let tutorial = list.tapTutorial()
+    let tutorial = try await list.tapTutorial()
 
-    XCTAssertTrue(
-      tutorial.tutorialTitle.wait(timeout: 5),
+    try #require(
+      await tutorial.tutorialTitle.wait(timeout: 5),
       "'How to Use IP Inbound' title should be displayed"
     )
   }
 
   // MARK: - Test 36
 
-  @MainActor
-  func testTutorial_ContainsSectionHeaders() async throws {
-    await launchApp()
+  @Test
+  func `Tutorial contains section headers`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let tutorial = list.tapTutorial()
+    let tutorial = try await list.tapTutorial()
 
-    XCTAssertTrue(tutorial.hasSectionTitle("Planning"), "'Planning' section should exist")
-    XCTAssertTrue(tutorial.hasSectionTitle("Pre-IP"), "'Pre-IP' section should exist")
-    XCTAssertTrue(
-      tutorial.hasSectionTitle("IP-to-Target Run"),
+    try #require(await tutorial.hasSectionTitle("Planning"), "'Planning' section should exist")
+    try #require(await tutorial.hasSectionTitle("Pre-IP"), "'Pre-IP' section should exist")
+    try #require(
+      await tutorial.hasSectionTitle("IP-to-Target Run"),
       "'IP-to-Target Run' section should exist"
     )
-    XCTAssertTrue(
-      tutorial.hasSectionTitle("Late to Target"),
+    try #require(
+      await tutorial.hasSectionTitle("Late to Target"),
       "'Late to Target' section should exist"
     )
   }
 
   // MARK: - Test 37
 
-  @MainActor
-  func testTutorial_DismissReturnToList() async throws {
-    await launchApp()
+  @Test
+  func `Tutorial dismiss return to list`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let tutorial = list.tapTutorial()
-    XCTAssertTrue(tutorial.isDisplayed)
+    let tutorial = try await list.tapTutorial()
+    try #require(await tutorial.isDisplayed)
 
     let returnedList = tutorial.dismiss()
-    XCTAssertTrue(
-      returnedList.addTargetButton.wait(timeout: 5),
+    try #require(
+      await returnedList.addTargetButton.wait(timeout: 5),
       "addTargetButton should be on screen after dismissing tutorial"
     )
   }
 
   // MARK: - Test 38
 
-  @MainActor
-  func testTutorial_DismissViaSwipeDown() async throws {
-    await launchApp()
+  @Test
+  func `Tutorial dismiss via swipe down`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let tutorial = list.tapTutorial()
-    XCTAssertTrue(tutorial.isDisplayed)
+    let tutorial = try await list.tapTutorial()
+    try #require(await tutorial.isDisplayed)
 
     let returnedList = tutorial.dismissViaSwipeDown()
-    XCTAssertTrue(
-      returnedList.addTargetButton.wait(timeout: 5),
+    try #require(
+      await returnedList.addTargetButton.wait(timeout: 5),
       "addTargetButton should be on screen after swipe-down dismiss"
     )
   }
 }
-
-// swiftlint:enable prefer_nimble

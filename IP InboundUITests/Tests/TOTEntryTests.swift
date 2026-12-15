@@ -1,98 +1,102 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
-
-final class TOTEntryTests: BaseTestCase {
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class TOTEntryTests: UITestCase {
 
   // MARK: - Test 14
 
-  @MainActor
-  func testTimeEntry_Local() async throws {
-    await launchApp()
+  @Test
+  func `Time entry local`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "Local Time Test")
+    let setup = try await list.createTarget(named: "Local Time Test")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("090")
-    ipPage.enterOffsetDistance("5")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("090")
+    try await ipPage.enterOffsetDistance("5")
     let totPage = await ipPage.tapTimeOnTarget()
 
-    totPage.selectLocalTime()
-    totPage.enterTime("12:34:56")
+    try await totPage.selectLocalTime()
+    try await totPage.enterTime("12:34:56")
 
     // Navigate back to list
-    navigateFromTOTToList()
+    await navigateFromTOTToList()
 
     let listPage = TargetListPage(app: app)
-    XCTAssertTrue(listPage.isDisplayed)
+    try #require(await listPage.isDisplayed)
 
     // Cell should show a time value (either local format like "12:34 PM" or Zulu like "1934Z")
-    XCTAssertNotNil(listPage.targetCell(named: "Local Time Test"), "Target cell should exist")
-    let hasTime = listPage.cellContainsTimeText(named: "Local Time Test")
-    XCTAssertTrue(hasTime, "Cell should contain a time display")
+    try #require(
+      await listPage.targetCell(named: "Local Time Test") != nil,
+      "Target cell should exist"
+    )
+    let hasTime = await listPage.cellContainsTimeText(named: "Local Time Test")
+    try #require(hasTime, "Cell should contain a time display")
 
-    listPage.deleteTarget(named: "Local Time Test")
+    await listPage.deleteTarget(named: "Local Time Test")
   }
 
   // MARK: - Test 15
 
-  @MainActor
-  func testTimeEntry_Zulu() async throws {
-    await launchApp()
+  @Test
+  func `Time entry zulu`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "Zulu Time Test")
+    let setup = try await list.createTarget(named: "Zulu Time Test")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("090")
-    ipPage.enterOffsetDistance("5")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("090")
+    try await ipPage.enterOffsetDistance("5")
     let totPage = await ipPage.tapTimeOnTarget()
 
-    totPage.selectZuluTime()
-    totPage.enterTime("18:00:00")
+    try await totPage.selectZuluTime()
+    try await totPage.enterTime("18:00:00")
 
     // Navigate back to list
-    navigateFromTOTToList()
+    await navigateFromTOTToList()
 
     let listPage = TargetListPage(app: app)
-    XCTAssertTrue(listPage.isDisplayed)
+    try #require(await listPage.isDisplayed)
 
-    let cell = listPage.targetCell(named: "Zulu Time Test")
-    XCTAssertNotNil(cell, "Target cell should exist")
+    let cell = await listPage.targetCell(named: "Zulu Time Test")
+    try #require(cell != nil, "Target cell should exist")
     if let cell {
       let timePredicate = NSPredicate(format: "label CONTAINS '1800' AND label CONTAINS[c] 'Z'")
       let timeText = cell.staticTexts.element(matching: timePredicate)
-      XCTAssertTrue(timeText.exists, "Cell should show '1800Z'")
+      try #require(timeText.exists, "Cell should show '1800Z'")
     }
 
-    listPage.deleteTarget(named: "Zulu Time Test")
+    await listPage.deleteTarget(named: "Zulu Time Test")
   }
 
   // MARK: - Test 16
 
-  @MainActor
-  func testTimeEntry_ToggleBetweenLocalAndZulu() async throws {
-    await launchApp()
+  @Test
+  func `Time entry toggle between local and zulu`() async throws {
+    try await launchApp()
 
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "Toggle Test")
+    let setup = try await list.createTarget(named: "Toggle Test")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("090")
-    ipPage.enterOffsetDistance("5")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("090")
+    try await ipPage.enterOffsetDistance("5")
     let totPage = await ipPage.tapTimeOnTarget()
 
-    totPage.selectZuluTime()
-    totPage.enterTime("18:00:00")
+    try await totPage.selectZuluTime()
+    try await totPage.enterTime("18:00:00")
 
     // Read secondary time string
     let zuluSecondary = totPage.secondaryTimeString()
 
     // Switch to local and poll until the secondary string recomputes to a value
     // that differs from the Zulu reading rather than sleeping a fixed interval.
-    totPage.selectLocalTime()
+    try await totPage.selectLocalTime()
     var localSecondary = totPage.secondaryTimeString()
     let deadline = Date().addingTimeInterval(5)
     while localSecondary == zuluSecondary, Date() < deadline {
@@ -101,54 +105,50 @@ final class TOTEntryTests: BaseTestCase {
     }
 
     // The secondary string should change (different timezone abbreviation)
-    XCTAssertNotEqual(
-      zuluSecondary,
-      localSecondary,
+    try #require(
+      zuluSecondary != localSecondary,
       "Secondary time should change when toggling. Zulu: '\(zuluSecondary)', Local: '\(localSecondary)'"
     )
 
     // Clean up
-    navigateFromTOTToList()
-    TargetListPage(app: app).deleteTarget(named: "Toggle Test")
+    await navigateFromTOTToList()
+    await TargetListPage(app: app).deleteTarget(named: "Toggle Test")
   }
 
   // MARK: - Test 17
 
-  @MainActor
-  func testTimeEntry_DefaultTimeIsSet() async throws {
-    await launchApp()
+  @Test
+  func `Time entry default time is set`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "Default TOT Test")
+    let setup = try await list.createTarget(named: "Default TOT Test")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("090")
-    ipPage.enterOffsetDistance("5")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("090")
+    try await ipPage.enterOffsetDistance("5")
     let totPage = await ipPage.tapTimeOnTarget()
 
     // The time entry field should display a non-zero time (30-minute default)
     let entryField = totPage.timeEntryField
-    XCTAssertTrue(entryField.wait(timeout: 3), "Time entry field should appear")
+    try #require(await entryField.wait(timeout: 3), "Time entry field should appear")
     let label = entryField.label
-    XCTAssertFalse(label.isEmpty, "Time entry should display a default time")
+    try #require(!label.isEmpty, "Time entry should display a default time")
     // Verify it's not all zeros
     let stripped = label.replacingOccurrences(of: ":", with: "").replacingOccurrences(
       of: " ",
       with: ""
     )
     let allZeros = stripped.allSatisfy { $0 == "0" }
-    XCTAssertFalse(allZeros, "Default time should not be all zeros, was: \(label)")
+    try #require(!allZeros, "Default time should not be all zeros, was: \(label)")
 
     // Clean up
-    navigateFromTOTToList()
-    TargetListPage(app: app).deleteTarget(named: "Default TOT Test")
+    await navigateFromTOTToList()
+    await TargetListPage(app: app).deleteTarget(named: "Default TOT Test")
   }
 
   // MARK: - Helper
 
-  @MainActor
-  private func navigateFromTOTToList() {
-    TargetListPage(app: app).navigateBackToList()
+  private func navigateFromTOTToList() async {
+    await TargetListPage(app: app).navigateBackToList()
   }
 }
-
-// swiftlint:enable prefer_nimble

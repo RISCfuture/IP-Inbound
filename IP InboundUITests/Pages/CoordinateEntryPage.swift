@@ -1,13 +1,15 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct CoordinateEntryPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    app.segmentedControls["coordinateFormatPicker"].wait(timeout: 3)
+    get async {
+      await app.segmentedControls["coordinateFormatPicker"].wait(timeout: 3)
+    }
   }
 
   // MARK: - Elements
@@ -18,35 +20,35 @@ struct CoordinateEntryPage: Page {
 
   // MARK: - Actions
 
-  func selectFormat(_ format: String) {
-    XCTAssertTrue(formatPicker.wait(timeout: 3), "Format picker should appear")
+  func selectFormat(_ format: String) async throws {
+    try #require(await formatPicker.wait(timeout: 3), "Format picker should appear")
     formatPicker.buttons[format].forceTap()
   }
 
   func enterLatLon(
     lat: (direction: String, digits: String),
     lon: (direction: String, digits: String)
-  ) async {
-    await tapDirection(lat.direction)
-    enterOnKeypad(lat.digits)
-    await tapDirection(lon.direction)
-    enterOnKeypad(lon.digits)
+  ) async throws {
+    try await tapDirection(lat.direction)
+    try await enterOnKeypad(lat.digits)
+    try await tapDirection(lon.direction)
+    try await enterOnKeypad(lon.digits)
   }
 
-  func enterGridCoordinate(_ grid: String) {
+  func enterGridCoordinate(_ grid: String) async throws {
     // Wait for keypad to be ready (longer timeout for CI where format switch is slow)
     let firstButton = app.buttons["keypad-1"]
-    XCTAssertTrue(firstButton.wait(timeout: 10), "Grid keypad should appear")
-    firstButton.waitUntilHittable(timeout: 10)
-    enterOnKeypad(grid)
+    try #require(await firstButton.wait(timeout: 10), "Grid keypad should appear")
+    await firstButton.waitUntilHittable(timeout: 10)
+    try await enterOnKeypad(grid)
   }
 
   @discardableResult
-  func tapAccept() -> TargetSetupPage {
-    XCTAssertTrue(acceptButton.wait(timeout: 3), "Accept button should exist")
+  func tapAccept() async throws -> TargetSetupPage {
+    try #require(await acceptButton.wait(timeout: 3), "Accept button should exist")
     // Wait for Accept to be enabled
     if !acceptButton.isEnabled {
-      _ = acceptButton.waitFor(NSPredicate(format: "isEnabled == true"), timeout: 3)
+      _ = await acceptButton.waitFor(NSPredicate(format: "isEnabled == true"), timeout: 3)
     }
     acceptButton.forceTap()
     return TargetSetupPage(app: app)
@@ -58,5 +60,3 @@ struct CoordinateEntryPage: Page {
     return TargetSetupPage(app: app)
   }
 }
-
-// swiftlint:enable prefer_nimble

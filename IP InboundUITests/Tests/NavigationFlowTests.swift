@@ -1,16 +1,16 @@
 import CoreLocation
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
-
-final class NavigationFlowTests: BaseTestCase {
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class NavigationFlowTests: UITestCase {
 
   // Wait for fly view content (countdown mode expected in test environment)
-  @MainActor
-  private func waitForFlyContent(timeout: TimeInterval = 15) -> Bool {
+  private func waitForFlyContent(timeout: TimeInterval = 15) async -> Bool {
     let guidanceMsg = app.staticTexts["Guidance begins once aircraft is moving."]
-    if guidanceMsg.wait(timeout: timeout) { return true }
+    if await guidanceMsg.wait(timeout: timeout) { return true }
     let pposIP = app.staticTexts["P.POS → IP"]
     let ipTarget = app.staticTexts["IP → Target"]
     return pposIP.exists || ipTarget.exists
@@ -22,22 +22,21 @@ final class NavigationFlowTests: BaseTestCase {
   // Define Target — the sidebar returns once the Fly screen is left. Re-selecting
   // the same cell there does not reset the detail (SetupFlowView is `.id`-bound
   // to the target), so the test has to drive this back-traversal explicitly.
-  @MainActor
-  private func navigateBackFromFly() {
+  private func navigateBackFromFly() async {
     // Use `targetNameField` (only present on the root TargetSetupView, not on
     // TOT/IP/Fly) so the back loop doesn't stop early. `defineIPButton` also
     // appears on TOTSetupView as a back-to-IP link, so it's not unique enough.
     let exitMarker: XCUIElement =
       isListBesideDetail ? app.textFields["targetNameField"] : app.buttons["addTargetButton"]
     for _ in 0..<6 {
-      if exitMarker.wait(timeout: 1) { break }
+      if await exitMarker.wait(timeout: 1) { break }
       // By identity, not position: on iPad the split view's sidebar toggle shares the
       // navigation bar and sits to the *left* of the back button, so the first button
       // by index is "Hide Sidebar". Tapping that collapses the sidebar instead of
       // navigating, which both strands the traversal and takes `addTargetButton` — the
       // marker for "the list is showing" — out of the hierarchy entirely.
       let backButton = app.buttons["BackButton"]
-      guard backButton.wait(timeout: 3) else { break }
+      guard await backButton.wait(timeout: 3) else { break }
       if backButton.isHittable {
         backButton.tap()
       } else {
@@ -48,71 +47,73 @@ final class NavigationFlowTests: BaseTestCase {
 
   // MARK: - Test 24
 
-  @MainActor
-  func testForwardNavigationFlow() async throws {
-    await launchApp()
+  @Test
+  func `Forward navigation flow`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "NavFlow")
+    let setup = try await list.createTarget(named: "NavFlow")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("090")
-    ipPage.enterOffsetDistance("5")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("090")
+    try await ipPage.enterOffsetDistance("5")
 
     let totPage = await ipPage.tapTimeOnTarget()
-    totPage.selectZuluTime()
-    totPage.enterTime("18:00:00")
+    try await totPage.selectZuluTime()
+    try await totPage.enterTime("18:00:00")
 
     await totPage.tapFly()
 
     // Assert fly view loads (countdown mode expected in test environment)
-    XCTAssertTrue(waitForFlyContent(), "Fly view content should appear after forward navigation")
+    try #require(
+      await waitForFlyContent(),
+      "Fly view content should appear after forward navigation"
+    )
 
     // Clean up
-    navigateBackFromFly()
-    TargetListPage(app: app).deleteTarget(named: "NavFlow")
+    await navigateBackFromFly()
+    await TargetListPage(app: app).deleteTarget(named: "NavFlow")
   }
 
   // Polls a text field's `value` — re-querying each tick — until it equals `expectedValue`. Avoids
-  // both fixed settle sleeps and the stale-snapshot pitfalls of `XCTNSPredicateExpectation` bound
+  // both fixed settle sleeps and the stale-snapshot pitfalls of a predicate expectation bound
   // to an element captured mid-navigation-transition.
-  @MainActor
   private func waitForFieldValue(
     _ field: @autoclosure () -> XCUIElement,
     equals expectedValue: String,
     timeout: TimeInterval = 5
-  ) -> Bool {
+  ) async -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     repeat {
       if let value = field().value as? String, value == expectedValue { return true }
-      RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+      try? await Task.sleep(for: .milliseconds(200))
     } while Date() < deadline
     return (field().value as? String) == expectedValue
   }
 
   // MARK: - Test 25
 
-  @MainActor
-  func testBackNavigationFlow() async throws {
-    await launchApp()
+  @Test
+  func `Back navigation flow`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "BackNav")
+    let setup = try await list.createTarget(named: "BackNav")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("270")
-    ipPage.enterOffsetDistance("3")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("270")
+    try await ipPage.enterOffsetDistance("3")
 
     // Capture the value the field actually holds before navigating away. This test verifies value
     // RETENTION across back navigation, not data-entry accuracy, so it compares against what was
     // actually entered (numeric keypad entry is flaky on the simulator) rather than a hard-coded
     // expectation.
     let enteredBearing = ipPage.offsetBearingField.value as? String ?? ""
-    XCTAssertFalse(
-      enteredBearing.isEmpty,
+    try #require(
+      !enteredBearing.isEmpty,
       "Bearing field should hold a value before navigating away"
     )
 
     let totPage = await ipPage.tapTimeOnTarget()
-    XCTAssertTrue(totPage.isDisplayed, "TOT page should appear")
+    try #require(await totPage.isDisplayed, "TOT page should appear")
 
     // Go back to IP setup
     await totPage.tapBackToIPSetup()
@@ -120,12 +121,14 @@ final class NavigationFlowTests: BaseTestCase {
     // Assert bearing field retains value; wait for it to repopulate after the
     // back navigation rather than sleeping a fixed interval.
     let ipBack = IPSetupPage(app: app)
-    _ = ipBack.scrollToVisible(ipBack.offsetBearingField)
-    XCTAssertTrue(ipBack.offsetBearingField.wait(timeout: 5))
-    XCTAssertTrue(
-      waitForFieldValue(ipBack.offsetBearingField, equals: enteredBearing),
-      "Bearing should retain ‘\(enteredBearing)’ but was: "
-        + "‘\(ipBack.offsetBearingField.value as? String ?? "")’"
+    _ = await ipBack.scrollToVisible(ipBack.offsetBearingField)
+    try #require(await ipBack.offsetBearingField.wait(timeout: 5))
+    try #require(
+      await waitForFieldValue(ipBack.offsetBearingField, equals: enteredBearing),
+      Comment(
+        rawValue: "Bearing should retain ‘\(enteredBearing)’ but was: "
+          + "‘\(ipBack.offsetBearingField.value as? String ?? "")’"
+      )
     )
 
     // Go back to target setup via the IP Setup page's back button
@@ -135,18 +138,20 @@ final class NavigationFlowTests: BaseTestCase {
     // Wait for the name field to repopulate with the retained value rather than
     // sleeping a fixed interval before reading it.
     let setupBack = TargetSetupPage(app: app)
-    XCTAssertTrue(setupBack.targetNameField.wait(timeout: 5))
-    XCTAssertTrue(
-      waitForFieldValue(setupBack.targetNameField, equals: "BackNav"),
-      "Target name should retain ‘BackNav’ but was: "
-        + "‘\(setupBack.targetNameField.value as? String ?? "")’"
+    try #require(await setupBack.targetNameField.wait(timeout: 5))
+    try #require(
+      await waitForFieldValue(setupBack.targetNameField, equals: "BackNav"),
+      Comment(
+        rawValue: "Target name should retain ‘BackNav’ but was: "
+          + "‘\(setupBack.targetNameField.value as? String ?? "")’"
+      )
     )
 
     // Clean up
     if !isListBesideDetail {
       _ = setupBack.navigateBackToList()
     }
-    TargetListPage(app: app).deleteTarget(named: "BackNav")
+    await TargetListPage(app: app).deleteTarget(named: "BackNav")
   }
 
   // MARK: - Test 26
@@ -154,43 +159,43 @@ final class NavigationFlowTests: BaseTestCase {
   // Verifies the post-auto-advance contract: re-selecting an already-configured target from the list
   // lands on the setup flow (Define Target), not the fly view. Auto-advance to fly was removed; only
   // the post-pass “Fly <target>” shortcut jumps straight to fly.
-  @MainActor
-  func testConfiguredTargetLandsOnSetup() async throws {
-    await launchApp()
+  @Test
+  func `Configured target lands on setup`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
 
     // Fully configure target
-    let setup = list.createTarget(named: "ConfiguredSetup")
+    let setup = try await list.createTarget(named: "ConfiguredSetup")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("090")
-    ipPage.enterOffsetDistance("5")
-    ipPage.enterGroundSpeed("120")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("090")
+    try await ipPage.enterOffsetDistance("5")
+    try await ipPage.enterGroundSpeed("120")
 
     let totPage = await ipPage.tapTimeOnTarget()
-    totPage.selectZuluTime()
-    totPage.enterTime("18:00:00")
+    try await totPage.selectZuluTime()
+    try await totPage.enterTime("18:00:00")
 
     await totPage.tapFly()
 
     // Wait for fly view to render
-    XCTAssertTrue(waitForFlyContent(), "Fly view should render on first visit")
+    try #require(await waitForFlyContent(), "Fly view should render on first visit")
 
     // Navigate back to list
-    navigateBackFromFly()
+    await navigateBackFromFly()
 
     // Re-select the configured target from the list.
     let listPage = TargetListPage(app: app)
-    XCTAssertTrue(listPage.isDisplayed)
-    listPage.selectTarget(named: "ConfiguredSetup")
+    try #require(await listPage.isDisplayed)
+    try await listPage.selectTarget(named: "ConfiguredSetup")
 
     // A configured target re-selected from the list lands on the setup flow; it does not skip to fly.
-    XCTAssertTrue(
-      app.buttons["defineIPButton"].wait(timeout: 15),
+    try #require(
+      await app.buttons["defineIPButton"].wait(timeout: 15),
       "Re-selecting a configured target should land on the setup flow (Define IP visible)"
     )
-    XCTAssertFalse(
-      app.otherElements["flyView"].exists,
+    try #require(
+      !app.otherElements["flyView"].exists,
       "Re-selecting a configured target must not skip to the fly view"
     )
 
@@ -198,56 +203,56 @@ final class NavigationFlowTests: BaseTestCase {
     if !isListBesideDetail {
       _ = TargetSetupPage(app: app).navigateBackToList()
     }
-    TargetListPage(app: app).deleteTarget(named: "ConfiguredSetup")
+    await TargetListPage(app: app).deleteTarget(named: "ConfiguredSetup")
   }
 
   // MARK: - Test 27
 
-  @MainActor
-  func testNewTargetLandsOnSetup() async throws {
-    await launchApp()
+  @Test
+  func `New target lands on setup`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "NewSetup")
+    let setup = try await list.createTarget(named: "NewSetup")
 
     // Assert we land on target setup, NOT fly view
-    XCTAssertTrue(
-      setup.defineIPButton.wait(timeout: 5),
+    try #require(
+      await setup.defineIPButton.wait(timeout: 5),
       "Define IP button should be visible"
     )
 
     // Verify it's NOT the fly view
     let flyView = app.otherElements["flyView"]
-    XCTAssertFalse(flyView.exists, "Should NOT be on fly view for new target")
+    try #require(!flyView.exists, "Should NOT be on fly view for new target")
 
     // Clean up
     if !isListBesideDetail {
       _ = setup.navigateBackToList()
     }
-    TargetListPage(app: app).deleteTarget(named: "NewSetup")
+    await TargetListPage(app: app).deleteTarget(named: "NewSetup")
   }
 
   // MARK: - Test 28
 
-  @MainActor
-  func testNavigateBackFromFlyAllowsReconfig() async throws {
-    await launchApp()
+  @Test
+  func `Navigate back from fly allows reconfig`() async throws {
+    try await launchApp()
     let list = TargetListPage(app: app)
-    let setup = list.createTarget(named: "Reconfig")
+    let setup = try await list.createTarget(named: "Reconfig")
 
-    let ipPage = setup.tapDefineIP()
-    ipPage.enterBearing("090")
-    ipPage.enterOffsetDistance("5")
+    let ipPage = try await setup.tapDefineIP()
+    try await ipPage.enterBearing("090")
+    try await ipPage.enterOffsetDistance("5")
 
     let totPage = await ipPage.tapTimeOnTarget()
-    totPage.selectZuluTime()
-    totPage.enterTime("18:00:00")
+    try await totPage.selectZuluTime()
+    try await totPage.enterTime("18:00:00")
 
     await totPage.tapFly()
-    XCTAssertTrue(waitForFlyContent(), "Fly view should render")
+    try #require(await waitForFlyContent(), "Fly view should render")
 
     // Go back to TOT via nav bar back button (labeled with previous view's title)
     let backButton = app.navigationBars.buttons["Time on Target"]
-    if backButton.wait(timeout: 3) {
+    if await backButton.wait(timeout: 3) {
       if backButton.isHittable {
         backButton.tap()
       } else {
@@ -267,19 +272,17 @@ final class NavigationFlowTests: BaseTestCase {
     // Verify we can see the TOT page (`isDisplayed` waits for the picker to
     // appear, so no fixed settle is needed).
     let totBack = TOTSetupPage(app: app)
-    XCTAssertTrue(totBack.isDisplayed, "Should be on TOT page after back from fly")
+    try #require(await totBack.isDisplayed, "Should be on TOT page after back from fly")
 
     // Go back forward to fly
     await totBack.tapFly()
-    XCTAssertTrue(
-      waitForFlyContent(),
+    try #require(
+      await waitForFlyContent(),
       "Fly view should render after reconfig"
     )
 
     // Clean up
-    navigateBackFromFly()
-    TargetListPage(app: app).deleteTarget(named: "Reconfig")
+    await navigateBackFromFly()
+    await TargetListPage(app: app).deleteTarget(named: "Reconfig")
   }
 }
-
-// swiftlint:enable prefer_nimble

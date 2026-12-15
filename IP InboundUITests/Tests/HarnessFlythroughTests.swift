@@ -1,13 +1,14 @@
 import CoreLocation
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
+@Suite(.outsideAppIntentsRun, .locationPermission, .terminatesApp)
+final class HarnessFlythroughTests: UITestCase {
 
-final class HarnessFlythroughTests: BaseTestCase {
-
-  @MainActor
-  func testScriptedFlythroughShowsMovingGuidance() async throws {
+  @Test
+  func `Scripted flythrough shows moving guidance`() async throws {
     // TOT = 18:00:00Z; pin "now" to TOT − 30 s so the aircraft is inbound and behind its planned
     // time from the first fix, which is what puts a timing readout on screen straight away.
     let tot = Self.uiTestNowFormatter.date(from: "2026-05-18T18:00:00.000Z")!
@@ -32,7 +33,6 @@ final class HarnessFlythroughTests: BaseTestCase {
     // Launch with the harness-seeded target so we bypass the (environmentally
     // broken) groundSpeedField keyboard entry.
     app = XCUIApplication()
-    app.disableLogStderrMirroring()
     app.launchArguments.append("-UITests")
     app.launchEnvironment["UITEST_NOW"] = Self.uiTestNowFormatter.string(from: now)
     app.launchEnvironment["UITEST_LOCATION_PATH"] = path
@@ -43,12 +43,11 @@ final class HarnessFlythroughTests: BaseTestCase {
     // that phase renders no early/late readout for the assertion to find.
     app.launchEnvironment["UITEST_BYPASS_TOT_RESET"] = "1"
     app.resetAuthorizationStatus(for: .location)
-    app.launch()
-    waitForAppStability()
+    await app.launchAndWaitUntilReady(readyElement: { TargetListPage(app: $0).listView })
 
     let list = TargetListPage(app: app)
-    XCTAssertTrue(list.isDisplayed, "Target list should appear with the seeded target")
-    let setupPage = list.selectTarget(named: "Flythrough")
+    try #require(await list.isDisplayed, "Target list should appear with the seeded target")
+    let setupPage = try await list.selectTarget(named: "Flythrough")
 
     // `Target.isConfigured == true` should trigger skip-to-fly. If it doesn't
     // (SwiftUI sometimes preserves @State across selection), fall back to a
@@ -60,13 +59,13 @@ final class HarnessFlythroughTests: BaseTestCase {
       "P.POS → Target"
     )
     let movingLabel = app.staticTexts.matching(movingGuidance).firstMatch
-    if !movingLabel.wait(timeout: 12) {
+    if !(await movingLabel.wait(timeout: 12)) {
       // Fallback: tap through configured pages to Fly (no keyboard input).
-      let ipPage = setupPage.tapDefineIP()
+      let ipPage = try await setupPage.tapDefineIP()
       let totPage = await ipPage.tapTimeOnTarget()
       await totPage.tapFly()
-      XCTAssertTrue(
-        movingLabel.wait(timeout: 12),
+      try #require(
+        await movingLabel.wait(timeout: 12),
         "Moving guidance label should appear after tap-only navigation"
       )
     }
@@ -75,7 +74,7 @@ final class HarnessFlythroughTests: BaseTestCase {
 
     // Capture the moving-guidance render — the proof that the harness produces
     // realistic guidance (course+speed inject correctly).
-    fly.captureScreenshot(name: "Flythrough-MovingGuidance", test: self)
+    fly.captureScreenshot(name: "Flythrough-MovingGuidance")
 
     // Wait for the timing readout, rather than sleeping a fixed interval: its appearance is the
     // path-advanced signal, deterministic because now, path and TOT are all pinned at launch.
@@ -90,15 +89,13 @@ final class HarnessFlythroughTests: BaseTestCase {
       "(?i).*\\d+ (seconds?|minutes?)(, \\d+ seconds?)? (early|late).*"
     )
     let timingText = app.staticTexts.matching(timingPredicate).firstMatch
-    XCTAssertTrue(
-      timingText.wait(timeout: 30),
+    try #require(
+      await timingText.wait(timeout: 30),
       "Deterministic early/late timing readout should be rendered from injected clock"
     )
 
     // Capture the timing readout now that the path has advanced and it is
     // on-screen.
-    fly.captureScreenshot(name: "Flythrough-TimingReadout", test: self)
+    fly.captureScreenshot(name: "Flythrough-TimingReadout")
   }
 }
-
-// swiftlint:enable prefer_nimble

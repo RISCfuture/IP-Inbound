@@ -1,13 +1,13 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct PostPassPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    waitUntilDisplayed(timeout: 10)
+    get async { await container.wait(timeout: 10) }
   }
 
   /// The screen's own identifier, which its root applies to everything it draws. The headline is
@@ -44,14 +44,14 @@ struct PostPassPage: Page {
 
   // MARK: - Methods
 
-  func waitUntilDisplayed(timeout: TimeInterval) -> Bool {
-    container.wait(timeout: timeout)
+  func waitUntilDisplayed(timeout: TimeInterval) async -> Bool {
+    await container.wait(timeout: timeout)
   }
 
   @discardableResult
-  func tapFlyNextTarget() -> FlyPage {
-    XCTAssertTrue(
-      flyNextTargetButton.wait(timeout: 5),
+  func tapFlyNextTarget() async throws -> FlyPage {
+    try #require(
+      await flyNextTargetButton.wait(timeout: 5),
       "Fly next target button should appear"
     )
     flyNextTargetButton.forceTap()
@@ -59,14 +59,12 @@ struct PostPassPage: Page {
   }
 
   @discardableResult
-  func tapChooseTarget() -> TargetListPage {
-    XCTAssertTrue(
-      chooseTargetButton.wait(timeout: 5),
+  func tapChooseTarget() async throws -> TargetListPage {
+    try #require(
+      await chooseTargetButton.wait(timeout: 5),
       "Choose target button should appear"
     )
     chooseTargetButton.forceTap()
     return TargetListPage(app: app)
   }
 }
-
-// swiftlint:enable prefer_nimble

@@ -1,16 +1,17 @@
 import CoreLocation
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUIPromoKit
 import XCUITestKit
 
-// swiftlint:disable prefer_nimble
 /// Captures the stills `promo/storyboard.json` sets as App Store screenshots and cuts the
 /// creative assets from, and that `import_screenshots` turns into the tutorial's illustrations.
 /// `promokit stills` runs it; anywhere else, the test skips.
 ///
 /// Each phase of a run is its own launch on the harness's pinned clock, with the aircraft placed
 /// where that phase finds it.
-nonisolated final class StoreScreenshots: XCTestCase {
+struct StoreScreenshots {
 
   // MARK: - Type Properties
 
@@ -35,92 +36,88 @@ nonisolated final class StoreScreenshots: XCTestCase {
   /// How long a still showing the satellite map may take to stop moving before its capture fails.
   private static let mapSettleLimit: Duration = .seconds(10)
 
-  // MARK: - XCTestCase
-
-  override func setUpWithError() throws {
-    try super.setUpWithError()
-    continueAfterFailure = false
-  }
-
   // MARK: - Tests
 
-  @MainActor
-  func testCaptureStills() throws {
-    try XCTSkipUnless(
-      ProcessInfo.processInfo.environment[PromoStill.directoryVariable] != nil,
-      "Only `promokit stills` captures the App Store stills."
+  @Test
+  func `captures the stills`() async throws {
+    guard ProcessInfo.processInfo.environment[PromoStill.directoryVariable] != nil else {
+      try Test.cancel("Only `promokit stills` captures the App Store stills.")
+    }
+    try await captureSetup()
+    try await captureFlyView(
+      .ground,
+      now: UITestHarness.iso(offsetMinutes: -30),
+      fix: Self.groundFix
     )
-    try captureSetup()
-    try captureFlyView(.ground, now: UITestHarness.iso(offsetMinutes: -30), fix: Self.groundFix)
-    try captureFlyView(
+    try await captureFlyView(
       .pushCountdown,
       now: UITestHarness.iso(offsetMinutes: -15),
       fix: Self.preIPFix
     )
-    try captureFlyView(
+    try await captureFlyView(
       .speedGuidance,
       now: UITestHarness.iso(offsetMinutes: -7),
       fix: Self.preIPFix
     )
-    try captureFlyView(.contingency, now: UITestHarness.iso(offsetMinutes: -3), fix: Self.preIPFix)
-    try captureFlyView(.runIn, now: UITestHarness.iso(offsetMinutes: -2), fix: Self.postIPFix)
-    try capturePastTarget()
+    try await captureFlyView(
+      .contingency,
+      now: UITestHarness.iso(offsetMinutes: -3),
+      fix: Self.preIPFix
+    )
+    try await captureFlyView(.runIn, now: UITestHarness.iso(offsetMinutes: -2), fix: Self.postIPFix)
+    try await capturePastTarget()
   }
 
   // MARK: - Phases
 
   /// Walks the setup pages: adds a target at the aircraft's position, places its IP and keys in
   /// the TOT. No target is seeded, so the target list starts empty.
-  @MainActor
-  private func captureSetup() throws {
-    let app = launch(now: nil, position: .fix(Self.targetFix), seedTarget: false)
-    try makeTarget(app: app)
-    setTimeEntry(app: app, minutesFromNow: 30)
+  private func captureSetup() async throws {
+    let app = await launch(now: nil, position: .fix(Self.targetFix), seedTarget: false)
+    try await makeTarget(app: app)
+    try await setTimeEntry(app: app, minutesFromNow: 30)
     try capture(.tot)
     app.terminate()
   }
 
   /// Captures the seeded target's Fly screen with the clock and the aircraft where `shot` finds
   /// them.
-  @MainActor
-  private func captureFlyView(_ shot: Shot, now: String, fix: String) throws {
-    let app = launch(now: now, position: .fix(fix))
-    UITestHarness.openFlyView(in: app)
-    Thread.sleep(forTimeInterval: 3.0)
+  private func captureFlyView(_ shot: Shot, now: String, fix: String) async throws {
+    let app = await launch(now: now, position: .fix(fix))
+    try await UITestHarness.openFlyView(in: app)
+    try? await Task.sleep(for: .seconds(3.0))
     try capture(shot)
     app.terminate()
   }
 
   /// Flies the run-in track across the target on the TOT, then captures the pass report.
-  @MainActor
-  private func capturePastTarget() throws {
-    let app = launch(
+  private func capturePastTarget() async throws {
+    let app = await launch(
       now: UITestHarness.iso(offsetSeconds: -Self.runInSeconds),
       position: .track(Self.runInTrack),
       seedNextTarget: true
     )
-    UITestHarness.openFlyView(in: app)
-    XCTAssertTrue(
-      app.staticTexts["Past Target"]
-        .waitForExistence(timeout: TimeInterval(Self.runInSeconds) + 30),
+    try await UITestHarness.openFlyView(in: app)
+    try #require(
+      await app.staticTexts["Past Target"]
+        .wait(timeout: TimeInterval(Self.runInSeconds) + 30),
       "Post-pass view should appear once past target + past TOT"
     )
-    Thread.sleep(forTimeInterval: 1.0)
+    try? await Task.sleep(for: .seconds(1.0))
     try capture(.pastTarget)
     app.terminate()
   }
 
   // MARK: - Methods
 
-  @MainActor
   private func launch(
     now: String?,
     position: UITestHarness.Position,
     seedTarget: Bool = true,
     seedNextTarget: Bool = false
-  ) -> XCUIApplication {
+  ) async -> XCUIApplication {
     let app = XCUIApplication()
-    UITestHarness.launch(
+    await UITestHarness.launch(
       app,
       now: now,
       position: position,
@@ -130,75 +127,70 @@ nonisolated final class StoreScreenshots: XCTestCase {
     return app
   }
 
-  @MainActor
   private func capture(_ shot: Shot) throws {
-    try PromoStill.capture(shot.rawValue, in: self)
+    try PromoStill.capture(shot.rawValue)
   }
 
   /// Captures a still showing the satellite map once the map has come to rest.
-  @MainActor
   private func captureMap(_ shot: Shot) throws {
-    try PromoStill.capture(shot.rawValue, settlingWithin: Self.mapSettleLimit, in: self)
+    try PromoStill.capture(shot.rawValue, settlingWithin: Self.mapSettleLimit)
   }
 
-  @MainActor
-  private func waitForKeyboardToClose(in app: XCUIApplication) {
-    XCTAssertTrue(
-      app.keyboards.firstMatch.waitUntilGone(),
+  private func waitForKeyboardToClose(in app: XCUIApplication) async throws {
+    try #require(
+      await app.keyboards.firstMatch.waitUntilGone(),
       "Return should put the keyboard away before the still"
     )
   }
 
-  @MainActor
-  private func makeTarget(app: XCUIApplication) throws {
+  private func makeTarget(app: XCUIApplication) async throws {
     // `UITEST_LOCATION` (set by the harness) is the target's intended
     // coordinate, so `NewTargetButton.resolvedCoordinate` captures it here.
     app.buttons["addTargetButton"].tap()
 
-    let targetNameField = app.collectionViews.firstMatch.makeVisible(
+    let targetNameField = await app.collectionViews.firstMatch.makeVisible(
       element: app.textFields["targetNameField"]
     )!
-    clearAndTypeText(in: targetNameField, text: UITestHarness.seedTargetName)
-    waitForKeyboardToClose(in: app)
+    await clearAndTypeText(in: targetNameField, text: UITestHarness.seedTargetName)
+    try await waitForKeyboardToClose(in: app)
     try captureMap(.defineTarget)
 
     app.buttons["defineIPButton"].tap()
 
-    let offsetBearingField = app.collectionViews.firstMatch.makeVisible(
+    let offsetBearingField = await app.collectionViews.firstMatch.makeVisible(
       element: app.textFields["offsetBearingField"]
     )!
-    XCTAssertTrue(
-      offsetBearingField.waitForExistence(timeout: 2),
+    try #require(
+      await offsetBearingField.wait(timeout: 2),
       "Offset bearing field should exist"
     )
-    clearAndTypeText(in: offsetBearingField, text: "\(Int(LocationHelper.IPBearingTrue))")
+    await clearAndTypeText(in: offsetBearingField, text: "\(Int(LocationHelper.IPBearingTrue))")
 
-    let offsetDistanceField = app.collectionViews.firstMatch.makeVisible(
+    let offsetDistanceField = await app.collectionViews.firstMatch.makeVisible(
       element: app.textFields["offsetDistanceField"]
     )!
-    clearAndTypeText(in: offsetDistanceField, text: "\(LocationHelper.IPDistanceNM)")
+    await clearAndTypeText(in: offsetDistanceField, text: "\(LocationHelper.IPDistanceNM)")
 
-    if let groundSpeedField = app.collectionViews.firstMatch.makeVisible(
+    if let groundSpeedField = await app.collectionViews.firstMatch.makeVisible(
       element: app.textFields["groundSpeedField"]
     ) {
-      clearAndTypeText(in: groundSpeedField, text: "\(LocationHelper.targetGroundSpeed)")
+      await clearAndTypeText(in: groundSpeedField, text: "\(LocationHelper.targetGroundSpeed)")
     }
 
     // The map frames the route again when the IP moves or a keyboard squeezes the map, but not
     // when the keyboard leaves, so typing a value can leave the route framed for a sliver of map.
     // Choosing true bearing last, once the keyboard is gone, frames it at the map's full size.
-    waitForKeyboardToClose(in: app)
+    try await waitForKeyboardToClose(in: app)
     app.buttons["offsetBearingTrue"].tap()
     try captureMap(.defineIP)
 
     app.buttons["timeOnTargetButton"].tap()
   }
 
-  @MainActor
-  private func setTimeEntry(app: XCUIApplication, minutesFromNow: Double) {
-    XCTAssertTrue(
-      app.segmentedControls["timeDisplayModePicker"]
-        .waitForExistence(timeout: 2),
+  private func setTimeEntry(app: XCUIApplication, minutesFromNow: Double) async throws {
+    try #require(
+      await app.segmentedControls["timeDisplayModePicker"]
+        .wait(timeout: 2),
       "Time mode picker should appear"
     )
 
@@ -210,25 +202,23 @@ nonisolated final class StoreScreenshots: XCTestCase {
     // The keypad consumes bare digits, so build HHMMSS from the components rather than through a
     // locale-dependent formatter. Seconds are always zeroed.
     let digits = String(format: "%02d%02d00", components.hour ?? 0, components.minute ?? 0)
-    enterDigits(app: app, digits: digits)
+    await enterDigits(app: app, digits: digits)
 
-    Thread.sleep(forTimeInterval: 1)
+    try? await Task.sleep(for: .seconds(1))
   }
 
-  @MainActor
-  private func clearAndTypeText(in textField: XCUIElement, text: String) {
+  private func clearAndTypeText(in textField: XCUIElement, text: String) async {
     textField.tap()
-    Thread.sleep(forTimeInterval: 0.2)
+    try? await Task.sleep(for: .seconds(0.2))
     textField.tap(withNumberOfTaps: 3, numberOfTouches: 1)
-    Thread.sleep(forTimeInterval: 0.1)
+    try? await Task.sleep(for: .seconds(0.1))
     textField.typeText(text + "\n")
   }
 
-  @MainActor
-  private func enterDigits(app: XCUIApplication, digits: String) {
+  private func enterDigits(app: XCUIApplication, digits: String) async {
     for digit in digits where digit.isNumber || digit.isLetter {
       app.buttons["keypad-\(digit)"].tap()
-      Thread.sleep(forTimeInterval: 0.1)
+      try? await Task.sleep(for: .seconds(0.1))
     }
   }
 
@@ -247,4 +237,3 @@ nonisolated final class StoreScreenshots: XCTestCase {
     case tot
   }
 }
-// swiftlint:enable prefer_nimble

@@ -1,13 +1,15 @@
-import XCTest
+import Foundation
+import Testing
+import XCUIAutomation
 import XCUITestKit
-
-// swiftlint:disable prefer_nimble
 
 struct TOTSetupPage: Page {
   let app: XCUIApplication
 
   var isDisplayed: Bool {
-    app.segmentedControls["timeDisplayModePicker"].wait(timeout: 3)
+    get async {
+      await app.segmentedControls["timeDisplayModePicker"].wait(timeout: 3)
+    }
   }
 
   // MARK: - Elements
@@ -29,20 +31,20 @@ struct TOTSetupPage: Page {
 
   // MARK: - Actions
 
-  func selectLocalTime() {
-    let picker = scrollToVisible(timeDisplayModePicker) ?? timeDisplayModePicker
-    XCTAssertTrue(picker.wait(timeout: 3))
+  func selectLocalTime() async throws {
+    let picker = await scrollToVisible(timeDisplayModePicker) ?? timeDisplayModePicker
+    try #require(await picker.wait(timeout: 3))
     picker.buttons["Target Local"].forceTap()
   }
 
-  func selectZuluTime() {
-    let picker = scrollToVisible(timeDisplayModePicker) ?? timeDisplayModePicker
-    XCTAssertTrue(picker.wait(timeout: 3))
+  func selectZuluTime() async throws {
+    let picker = await scrollToVisible(timeDisplayModePicker) ?? timeDisplayModePicker
+    try #require(await picker.wait(timeout: 3))
     picker.buttons["Zulu"].forceTap()
   }
 
-  func enterTime(_ time: String) {
-    enterOnKeypad(time)
+  func enterTime(_ time: String) async throws {
+    try await enterOnKeypad(time)
   }
 
   @discardableResult
@@ -79,10 +81,8 @@ struct TOTSetupPage: Page {
     return secondary.label
   }
 
-  func timeEntryFieldLabel() -> String {
-    XCTAssertTrue(timeEntryField.wait(timeout: 3))
+  func timeEntryFieldLabel() async throws -> String {
+    try #require(await timeEntryField.wait(timeout: 3))
     return timeEntryField.label
   }
 }
-
-// swiftlint:enable prefer_nimble

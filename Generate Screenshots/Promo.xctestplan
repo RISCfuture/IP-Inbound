@@ -9,20 +9,10 @@
     }
   ],
   "defaultOptions" : {
-    "environmentVariableEntries" : [
-      {
-        "key" : "SWIFT_TESTING_XCTEST_INTEROP_MODE",
-        "value" : "limited"
-      }
-    ],
     "testTimeoutsEnabled" : true
   },
   "testTargets" : [
     {
-      "selectedTests" : [
-        "PreviewRecording",
-        "StoreScreenshots"
-      ],
       "target" : {
         "containerPath" : "container:IP Inbound.xcodeproj",
         "identifier" : "016F3C1A2DC08E7A00F2A1AE",
