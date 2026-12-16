@@ -11,7 +11,7 @@ import XCUITestKit
 ///
 /// Each phase of a run is its own launch on the harness's pinned clock, with the aircraft placed
 /// where that phase finds it.
-@Suite(.terminatesApp)
+@Suite(.terminatesApp, .tags(.promo))
 struct StoreScreenshots {
 
   // MARK: - Type Properties
