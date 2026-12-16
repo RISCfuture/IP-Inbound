@@ -1,4 +1,5 @@
 import Testing
+import XCUITestKit
 
 /// Captures the watch app's marketing screens for the App Store. Each test launches one
 /// deterministic state through `WatchAppScreen` and saves the screen as a result-bundle attachment;

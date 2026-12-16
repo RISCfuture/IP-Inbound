@@ -10,6 +10,7 @@ import XCUITestKit
 /// harness's pinned clock, made off camera. The take keeps the stretches worth showing and files
 /// each under the scene `promo/storyboard.json` frames. The take is filmed in light appearance,
 /// whichever appearance the simulator was left in. Outside `promokit record`, the test skips.
+@Suite(.terminatesApp)
 final class PreviewRecording {
   private static let tapLanding: TimeInterval = 0.3
   private static let pageSettle: TimeInterval = 1.0

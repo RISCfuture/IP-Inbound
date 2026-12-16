@@ -11,6 +11,7 @@ import XCUITestKit
 ///
 /// Each phase of a run is its own launch on the harness's pinned clock, with the aircraft placed
 /// where that phase finds it.
+@Suite(.terminatesApp)
 struct StoreScreenshots {
 
   // MARK: - Type Properties
@@ -105,7 +106,6 @@ struct StoreScreenshots {
     )
     try? await Task.sleep(for: .seconds(1.0))
     try capture(.pastTarget)
-    app.terminate()
   }
 
   // MARK: - Methods

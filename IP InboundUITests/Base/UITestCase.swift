@@ -33,36 +33,6 @@ extension Trait where Self == ConditionTrait {
   }
 }
 
-/// Terminates the app under test when a test ends, so the next test launches a fresh process
-/// rather than reusing the previous one.
-struct TerminatesApp: TestTrait, SuiteTrait, TestScoping {
-  var isRecursive: Bool { true }
-
-  @concurrent
-  func provideScope(
-    for _: Test,
-    testCase _: Test.Case?,
-    performing function: @concurrent @Sendable () async throws -> Void
-  ) async throws {
-    do {
-      try await function()
-    } catch {
-      await terminateApp()
-      throw error
-    }
-    await terminateApp()
-  }
-
-  @MainActor
-  private func terminateApp() {
-    XCUIApplication().terminate()
-  }
-}
-
-extension Trait where Self == TerminatesApp {
-  static var terminatesApp: Self { Self() }
-}
-
 /// The launch and location harness the UI test suites share. Suites subclass it and carry
 /// ``locationPermission`` and ``terminatesApp``.
 @MainActor
