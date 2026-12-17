@@ -9,6 +9,11 @@ and as plain text on the store, where the field shows whatever it is given
 verbatim: a line that only makes sense with its formatting will read badly in one
 of the two places.
 
+## 3.0.2
+
+- IP Inbound asks once for your age range, as California law requires. It
+  doesn’t use or keep your answer.
+
 ## 3.0.1
 
 - On iPad and on iPhone Duo’s inner display, your targets step aside while you

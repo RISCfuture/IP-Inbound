@@ -60,4 +60,5 @@ extension Defaults.Keys {
   )
   static let TOTDisplayMode = Key<DisplayMode>("TOTDisplayMode", default: .zulu)
   static let distanceUnit = Key<DistanceUnit>("distanceUnit", default: .nauticalMiles)
+  static let ageRangeRequested = Key<Bool>("ageRangeRequested", default: false)
 }

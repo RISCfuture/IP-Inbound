@@ -34,6 +34,7 @@ struct ContentView: View {
         Text(errorMessage(for: error))
       }
       .task(id: indexedTargets) { await indexOnceSettled(indexedTargets) }
+      .requestsAgeRangeOnce(isEnabled: !ProcessInfo.processInfo.isRunningPreviewsOrTests)
   }
 
   private func indexOnceSettled(_ targets: [TargetSnapshot]) async {
