@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   route:
-    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@404aac45b615cb9e43e5b3cd14c38be4d23efafa
+    uses: RISCfuture/ci-workflows/.github/workflows/minerva-route.yml@1cbcef3488e5e49ec304b2a60e7c589569fcc055
     permissions:
       contents: read
 
